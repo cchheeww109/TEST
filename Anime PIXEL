@@ -1,0 +1,1106 @@
+-- ============================================================
+--  CONFIG  |  ตั้งค่าเปิด/ปิดฟังก์ชันทั้งหมด (true = เปิด, false = ปิด)
+-- ============================================================
+local CONFIG = {
+	-- Gamepass
+	unlockPasses = true,
+
+	-- SUMMON (Setting remote: opt)
+	skipSummon = true,
+	hideSummon = true,
+
+	-- SUMMON (Roll remote)
+	autoSummon = false,
+	summonAllBanners = false, -- สุ่มวนทุก banner อัตโนมัติ
+	summonBanner = "sorcerer", -- "sorcerer","shadow","pride","swordswoman","knight","herohunter","devil","footprints","comnamder","sline","thorn",
+	summonAmount = 50,
+	summonDelay = 3, -- วินาที
+
+	-- AUTO CODE
+	autoCode = true,
+	codeList = {
+		"310KCCU",
+		"200KCCU",
+		"150KCCU",
+		"100KCCU",
+		"50KCCU",
+		"40KCCU",
+	},
+
+	-- AUTO CLAIM
+	autoClaim = true,
+	claimDelay = 5, -- วินาที
+
+	-- AUTO RAID
+	autoRaid = true,
+	raidBoss = "rb_golem", -- "raid_gun" / "rb_golem" / "rb_twin"
+	raidLevel = 1, -- 1 ถึง 3
+	raidDelay = 5, -- วินาที
+}
+
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local UserInputService = game:GetService("UserInputService")
+
+local env = (getgenv and getgenv()) or _G
+env._UnlockedPasses = env._UnlockedPasses or {}
+
+local ok, defs = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("Shared", 5):WaitForChild("Defs", 5))
+end)
+
+local idToKey = {}
+local passList = {}
+
+if ok and type(defs) == "table" and type(defs.GamePasses) == "table" then
+	for _, p in ipairs(defs.GamePasses) do
+		table.insert(passList, {
+			key = p.key,
+			name = p.name,
+			id = p.id,
+		})
+		if p.id and p.id ~= 0 then
+			idToKey[p.id] = p.key
+		end
+	end
+
+	if type(defs.HasPass) == "function" then
+		if not env._OrigHasPass then
+			env._OrigHasPass = defs.HasPass
+		end
+		local origHasPass = env._OrigHasPass
+		defs.HasPass = function(self, key)
+			if env._UnlockedPasses[key] == true then
+				return true
+			end
+			return origHasPass(self, key)
+		end
+	end
+else
+	passList = {
+		{ key = "vip", name = "VIP", id = 2075926651 },
+		{ key = "speed", name = "3x SPEED", id = 2075380687 },
+		{ key = "bag", name = "BIGGER BAG", id = 2075980738 },
+		{ key = "petbag", name = "MORE PET STORAGE", id = 2075542770 },
+		{ key = "autoskip", name = "SKIP SUMMON ANIMATION", id = 2074504677 },
+		{ key = "drops", name = "2x DROPS", id = 2094393419 },
+		{ key = "instantcrest", name = "INSTANT CREST ROLL", id = 2100116130 },
+	}
+	for _, p in ipairs(passList) do
+		idToKey[p.id] = p.key
+	end
+end
+
+-- เปิดทั้งหมดเป็น true ตั้งแต่เริ่มต้น (ตาม CONFIG.unlockPasses)
+if CONFIG.unlockPasses then
+	for _, p in ipairs(passList) do
+		if p.key then
+			env._UnlockedPasses[p.key] = true
+		end
+	end
+end
+
+if hookfunction and not env._OrigUserOwnsGP then
+	pcall(function()
+		local origUserOwnsGP
+		origUserOwnsGP = hookfunction(MarketplaceService.UserOwnsGamePassAsync, function(self, userId, passId)
+			local key = idToKey[passId]
+			if key and env._UnlockedPasses[key] == true then
+				return true
+			end
+			return origUserOwnsGP(self, userId, passId)
+		end)
+		env._OrigUserOwnsGP = origUserOwnsGP
+	end)
+end
+
+local targetParent = CoreGui
+pcall(function()
+	if not gethui then
+		return
+	end
+	targetParent = gethui()
+end)
+
+local existing = targetParent:FindFirstChild("PassUnlockerUI") or CoreGui:FindFirstChild("PassUnlockerUI")
+if existing then
+	existing:Destroy()
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "PassUnlockerUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local parentOk = pcall(function()
+	gui.Parent = targetParent
+end)
+if not parentOk then
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- ปุ่มวงกลมเล็กๆ สำหรับเปิด/ปิดเมนู (ลากย้ายได้)
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleCircle"
+toggleBtn.Size = UDim2.fromOffset(44, 44)
+toggleBtn.Position = UDim2.new(0, 20, 0.5, -22)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 135, 85)
+toggleBtn.Text = "PASS"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.TextSize = 11
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.AutoButtonColor = true
+toggleBtn.ZIndex = 10
+toggleBtn.Parent = gui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(1, 0)
+toggleCorner.Parent = toggleBtn
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Color = Color3.fromRGB(120, 220, 160)
+toggleStroke.Thickness = 1.5
+toggleStroke.Parent = toggleBtn
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(270, 355)
+main.Position = UDim2.new(0.5, -135, 0.5, -177)
+main.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+main.BorderSizePixel = 0
+main.Visible = true
+main.Parent = gui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 8)
+mainCorner.Parent = main
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(60, 60, 75)
+mainStroke.Thickness = 1
+mainStroke.Parent = main
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 34)
+titleBar.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = main
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 8)
+titleCorner.Parent = titleBar
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -66, 1, 0)
+title.Position = UDim2.fromOffset(10, 0)
+title.BackgroundTransparency = 1
+title.Text = "Pass Unlocker (Client)"
+title.TextColor3 = Color3.fromRGB(235, 235, 245)
+title.TextSize = 14
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = titleBar
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.fromOffset(24, 24)
+minBtn.Position = UDim2.new(1, -56, 0.5, -12)
+minBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
+minBtn.TextSize = 16
+minBtn.Font = Enum.Font.GothamBold
+minBtn.Parent = titleBar
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 5)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(24, 24)
+closeBtn.Position = UDim2.new(1, -28, 0.5, -12)
+closeBtn.BackgroundColor3 = Color3.fromRGB(170, 55, 65)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextSize = 13
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Parent = titleBar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+
+local body = Instance.new("Frame")
+body.Size = UDim2.new(1, -16, 1, -42)
+body.Position = UDim2.fromOffset(8, 38)
+body.BackgroundTransparency = 1
+body.Parent = main
+
+local btnRow = Instance.new("Frame")
+btnRow.Size = UDim2.new(1, 0, 0, 30)
+btnRow.BackgroundTransparency = 1
+btnRow.Parent = body
+
+local unlockAllBtn = Instance.new("TextButton")
+unlockAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
+unlockAllBtn.BackgroundColor3 = Color3.fromRGB(45, 135, 85)
+unlockAllBtn.Text = "Unlock All"
+unlockAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+unlockAllBtn.TextSize = 13
+unlockAllBtn.Font = Enum.Font.GothamBold
+unlockAllBtn.Parent = btnRow
+Instance.new("UICorner", unlockAllBtn).CornerRadius = UDim.new(0, 6)
+
+local resetAllBtn = Instance.new("TextButton")
+resetAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
+resetAllBtn.Position = UDim2.new(0.5, 3, 0, 0)
+resetAllBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+resetAllBtn.Text = "Reset All"
+resetAllBtn.TextColor3 = Color3.fromRGB(235, 235, 245)
+resetAllBtn.TextSize = 13
+resetAllBtn.Font = Enum.Font.GothamBold
+resetAllBtn.Parent = btnRow
+Instance.new("UICorner", resetAllBtn).CornerRadius = UDim.new(0, 6)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, 0, 1, -38)
+scroll.Position = UDim2.fromOffset(0, 36)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.Parent = body
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 6)
+listLayout.Parent = scroll
+
+local refreshers = {}
+local function refreshAll()
+	for _, fn in ipairs(refreshers) do
+		fn()
+	end
+end
+
+for _, pass in ipairs(passList) do
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 34)
+	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+	row.BorderSizePixel = 0
+	row.Parent = scroll
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -74, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = pass.name
+	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(56, 24)
+	btn.Position = UDim2.new(1, -62, 0.5, -12)
+	btn.TextSize = 12
+	btn.Font = Enum.Font.GothamBold
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+	local function refresh()
+		local enabled = env._UnlockedPasses[pass.key] == true
+		btn.Text = enabled and "ON" or "OFF"
+		btn.BackgroundColor3 = enabled and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+	end
+
+	btn.MouseButton1Click:Connect(function()
+		env._UnlockedPasses[pass.key] = not (env._UnlockedPasses[pass.key] == true)
+		refresh()
+	end)
+
+	table.insert(refreshers, refresh)
+	refresh()
+end
+
+-- ===== Summon options (RemoteEvent: ReplicatedStorage.Remotes.Setting) =====
+local SettingRemote
+pcall(function()
+	SettingRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Setting", 5)
+end)
+
+local function getSettingRemote()
+	if SettingRemote then
+		return SettingRemote
+	end
+	pcall(function()
+		SettingRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Setting", 5)
+	end)
+	return SettingRemote
+end
+
+local function fireOpt(key, value)
+	local remote = getSettingRemote()
+	if remote then
+		pcall(function()
+			remote:FireServer("opt", { key, value })
+		end)
+		return true
+	end
+	return false
+end
+
+-- Fire "raidAuto" toggle on the Setting remote: FireServer("raidAuto", value)
+local function setRaidAuto(value)
+	local remote = getSettingRemote()
+	if remote then
+		pcall(function()
+			remote:FireServer("raidAuto", value)
+		end)
+		return true
+	end
+	return false
+end
+
+local optState = {
+	skipSummon = CONFIG.skipSummon,
+	hideSummon = CONFIG.hideSummon,
+}
+
+local header = Instance.new("TextLabel")
+header.Size = UDim2.new(1, -4, 0, 22)
+header.BackgroundTransparency = 1
+header.Text = "SUMMON"
+header.TextColor3 = Color3.fromRGB(150, 150, 165)
+header.TextSize = 11
+header.Font = Enum.Font.GothamBold
+header.TextXAlignment = Enum.TextXAlignment.Left
+header.Parent = scroll
+
+local function addToggleRow(labelText, key)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 34)
+	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+	row.BorderSizePixel = 0
+	row.Parent = scroll
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -74, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(56, 24)
+	btn.Position = UDim2.new(1, -62, 0.5, -12)
+	btn.TextSize = 12
+	btn.Font = Enum.Font.GothamBold
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+	local function refresh()
+		local on = optState[key] == true
+		btn.Text = on and "ON" or "OFF"
+		btn.BackgroundColor3 = on and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+	end
+
+	btn.MouseButton1Click:Connect(function()
+		optState[key] = not (optState[key] == true)
+		fireOpt(key, optState[key])
+		refresh()
+	end)
+
+	refresh()
+end
+
+addToggleRow("SKIP SUMMON", "skipSummon")
+addToggleRow("HIDE SUMMON", "hideSummon")
+
+-- ===== Summon (RemoteFunction: ReplicatedStorage.Remotes.Roll) =====
+local RollRemote
+pcall(function()
+	RollRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Roll", 5)
+end)
+
+local function getRollRemote()
+	if RollRemote then
+		return RollRemote
+	end
+	pcall(function()
+		RollRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Roll", 5)
+	end)
+	return RollRemote
+end
+
+local SUMMON_BANNERS = {
+	"sorcerer",
+	"shadow",
+	"pride",
+	"swordswoman",
+	"knight",
+	"herohunter",
+	"devil",
+	"footprints",
+	"comnamder",
+	"sline",
+	"thorn",
+}
+
+local summonState = {
+	amount = CONFIG.summonAmount,
+	category = CONFIG.summonBanner,
+	mode = "normal",
+	delay = CONFIG.summonDelay,
+	running = false,
+	runId = 0,
+}
+
+local function doSummon(category)
+	category = category or summonState.category
+	local remote = getRollRemote()
+	if not remote then
+		warn("[PassUnlocker] Roll remote not found")
+		return false
+	end
+	local ok, result = pcall(function()
+		return remote:InvokeServer(summonState.amount, nil, nil, category, summonState.mode)
+	end)
+	if not ok then
+		warn("[PassUnlocker] Roll failed (" .. tostring(category) .. "): " .. tostring(result))
+		return false
+	end
+	if type(result) == "table" and type(result.results) == "table" then
+		local newCount = 0
+		local newList = {}
+		for _, r in ipairs(result.results) do
+			if type(r) == "table" and r.new then
+				newCount = newCount + 1
+				table.insert(newList, tostring(r.key))
+			end
+		end
+		print(string.format(
+			"[PassUnlocker] Summoned [%s] %d, new=%d%s",
+			tostring(category),
+			#result.results,
+			newCount,
+			newCount > 0 and (" [" .. table.concat(newList, ", ") .. "]") or ""
+		))
+	elseif type(result) == "table" and result.ok == false then
+		warn("[PassUnlocker] Roll rejected (" .. tostring(category) .. "): " .. tostring(result.msg or result.reason or "unknown"))
+		return false
+	else
+		print("[PassUnlocker] Summon result (" .. tostring(category) .. "):", result)
+	end
+	return true
+end
+
+local function autoSummonLoop(myId)
+	while summonState.running and summonState.runId == myId do
+		doSummon()
+		local waited = 0
+		while summonState.running and summonState.runId == myId and waited < summonState.delay do
+			task.wait(1)
+			waited = waited + 1
+		end
+	end
+	print("[PassUnlocker] Auto Summon stopped")
+end
+
+-- roll ผ่านทุก banner ในลิสต์ทีละ banner
+local summonAllState = {
+	running = false,
+	runId = 0,
+}
+
+local function doSummonAll()
+	for _, banner in ipairs(SUMMON_BANNERS) do
+		doSummon(banner)
+		task.wait(summonState.delay)
+	end
+	return true
+end
+
+local function autoSummonAllLoop(myId)
+	while summonAllState.running and summonAllState.runId == myId do
+		for _, banner in ipairs(SUMMON_BANNERS) do
+			if not (summonAllState.running and summonAllState.runId == myId) then
+				break
+			end
+			doSummon(banner)
+			local waited = 0
+			while summonAllState.running and summonAllState.runId == myId and waited < summonState.delay do
+				task.wait(1)
+				waited = waited + 1
+			end
+		end
+	end
+	print("[PassUnlocker] Auto All Banners stopped")
+end
+
+local function addActionRow(labelText, btnText, onClick)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 34)
+	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+	row.BorderSizePixel = 0
+	row.Parent = scroll
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -74, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(56, 24)
+	btn.Position = UDim2.new(1, -62, 0.5, -12)
+	btn.BackgroundColor3 = Color3.fromRGB(45, 135, 85)
+	btn.Text = btnText
+	btn.TextSize = 12
+	btn.Font = Enum.Font.GothamBold
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+	btn.MouseButton1Click:Connect(onClick)
+	return btn
+end
+
+local bannerBtn
+bannerBtn = addActionRow("SUMMON BANNER", summonState.category, function()
+	for i, b in ipairs(SUMMON_BANNERS) do
+		if b == summonState.category then
+			summonState.category = SUMMON_BANNERS[i % #SUMMON_BANNERS + 1]
+			break
+		end
+	end
+	bannerBtn.Text = summonState.category
+end)
+
+addActionRow("SUMMON x" .. summonState.amount, "ROLL", doSummon)
+
+local autoSummonBtn = addActionRow("AUTO SUMMON (every " .. summonState.delay .. "s)", "OFF", function() end)
+local function refreshAutoSummonRow()
+	autoSummonBtn.Text = summonState.running and "ON" or "OFF"
+	autoSummonBtn.BackgroundColor3 = summonState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+end
+autoSummonBtn.MouseButton1Click:Connect(function()
+	if not summonState.running then
+		summonState.running = true
+		summonState.runId = summonState.runId + 1
+		local myId = summonState.runId
+		refreshAutoSummonRow()
+		task.spawn(function()
+			autoSummonLoop(myId)
+		end)
+	else
+		summonState.running = false
+		refreshAutoSummonRow()
+	end
+end)
+refreshAutoSummonRow()
+
+-- roll all banners (one pass)
+addActionRow("ROLL ALL BANNERS (" .. #SUMMON_BANNERS .. ")", "ROLL", doSummonAll)
+
+-- auto roll all banners (loop)
+local autoAllBtn = addActionRow("AUTO ALL BANNERS (every " .. summonState.delay .. "s)", "OFF", function() end)
+local function refreshAutoAllRow()
+	autoAllBtn.Text = summonAllState.running and "ON" or "OFF"
+	autoAllBtn.BackgroundColor3 = summonAllState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+end
+autoAllBtn.MouseButton1Click:Connect(function()
+	if not summonAllState.running then
+		summonAllState.running = true
+		summonAllState.runId = summonAllState.runId + 1
+		local myId = summonAllState.runId
+		refreshAutoAllRow()
+		task.spawn(function()
+			autoSummonAllLoop(myId)
+		end)
+	else
+		summonAllState.running = false
+		refreshAutoAllRow()
+	end
+end)
+refreshAutoAllRow()
+
+-- ===== Auto Code (RemoteFunction: ReplicatedStorage.Remotes.Code) =====
+local CodeRemote
+pcall(function()
+	CodeRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Code", 5)
+end)
+
+local function getCodeRemote()
+	if CodeRemote then
+		return CodeRemote
+	end
+	pcall(function()
+		CodeRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Code", 5)
+	end)
+	return CodeRemote
+end
+
+local CODE_LIST = CONFIG.codeList
+
+local function redeemCode(code)
+	local remote = getCodeRemote()
+	if not remote then
+		warn("[PassUnlocker] Code remote not found")
+		return false
+	end
+	local ok, result = pcall(function()
+		return remote:InvokeServer(code)
+	end)
+	if not ok then
+		warn("[PassUnlocker] Code " .. code .. " error: " .. tostring(result))
+		return false
+	end
+	if type(result) == "table" then
+		if result.ok then
+			print("[PassUnlocker] Code " .. code .. " OK")
+			return true
+		else
+			print("[PassUnlocker] Code " .. code .. " failed: " .. tostring(result.msg or "unknown"))
+			return false
+		end
+	end
+	print("[PassUnlocker] Code " .. code .. " result:", result)
+	return false
+end
+
+local function redeemAllCodes()
+	for _, code in ipairs(CODE_LIST) do
+		redeemCode(code)
+		task.wait(1)
+	end
+	print("[PassUnlocker] Auto Code finished")
+end
+
+addActionRow("AUTO CODE (" .. #CODE_LIST .. " codes)", "RUN", redeemAllCodes)
+
+-- ===== Auto Claim (RemoteFunction: ReplicatedStorage.Remotes.Claim) =====
+local ClaimRemote
+pcall(function()
+	ClaimRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Claim", 5)
+end)
+
+local function getClaimRemote()
+	if ClaimRemote then
+		return ClaimRemote
+	end
+	pcall(function()
+		ClaimRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Claim", 5)
+	end)
+	return ClaimRemote
+end
+
+local claimState = {
+	delay = CONFIG.claimDelay,
+	running = false,
+	runId = 0,
+}
+
+local function doClaim()
+	local remote = getClaimRemote()
+	if not remote then
+		warn("[PassUnlocker] Claim remote not found")
+		return false
+	end
+	local ok, result = pcall(function()
+		return remote:InvokeServer("all")
+	end)
+	if not ok then
+		warn("[PassUnlocker] Claim failed: " .. tostring(result))
+		return false
+	end
+	if type(result) == "table" and result.ok and type(result.reward) == "table" then
+		local r = result.reward
+		print(string.format(
+			"[PassUnlocker] Claimed: gems=%s ore=%s eggs=%s",
+			tostring(r.gems or 0), tostring(r.ore or 0), tostring(r.eggs or 0)
+		))
+	else
+		print("[PassUnlocker] Claim result:", result)
+	end
+	return true
+end
+
+local function autoClaimLoop(myId)
+	while claimState.running and claimState.runId == myId do
+		doClaim()
+		local waited = 0
+		while claimState.running and claimState.runId == myId and waited < claimState.delay do
+			task.wait(1)
+			waited = waited + 1
+		end
+	end
+	print("[PassUnlocker] Auto Claim stopped")
+end
+
+local claimBtn = addActionRow("AUTO CLAIM (every " .. claimState.delay .. "s)", "OFF", function() end)
+local function refreshClaimRow()
+	claimBtn.Text = claimState.running and "ON" or "OFF"
+	claimBtn.BackgroundColor3 = claimState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+end
+claimBtn.MouseButton1Click:Connect(function()
+	if not claimState.running then
+		claimState.running = true
+		claimState.runId = claimState.runId + 1
+		local myId = claimState.runId
+		refreshClaimRow()
+		task.spawn(function()
+			autoClaimLoop(myId)
+		end)
+	else
+		claimState.running = false
+		refreshClaimRow()
+	end
+end)
+refreshClaimRow()
+
+addActionRow("CLAIM ONCE", "GO", doClaim)
+
+-- ===== Auto Raid (RemoteFunction: ReplicatedStorage.Remotes.Raid) =====
+local RaidRemote
+pcall(function()
+	RaidRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Raid", 5)
+end)
+
+local function getRaidRemote()
+	if RaidRemote then
+		return RaidRemote
+	end
+	pcall(function()
+		RaidRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Raid", 5)
+	end)
+	return RaidRemote
+end
+
+local RAID_BOSS_NAMES = {
+	"raid_gun",
+	"rb_golem",
+	"rb_twin",
+}
+
+local raidConfig = {
+	bossIndex = 1,
+	diff = CONFIG.raidLevel,
+	running = false,
+	runId = 0,
+	delay = CONFIG.raidDelay,
+}
+for i, name in ipairs(RAID_BOSS_NAMES) do
+	if name == CONFIG.raidBoss then
+		raidConfig.bossIndex = i
+	end
+end
+
+local function currentRaidCfg()
+	return {
+		boss = RAID_BOSS_NAMES[raidConfig.bossIndex],
+		diff = raidConfig.diff,
+	}
+end
+
+local function raidInvoke(...)
+	local remote = getRaidRemote()
+	if not remote then
+		warn("[PassUnlocker] Raid remote not found")
+		return nil
+	end
+	local args = { ... }
+	local n = select("#", ...)
+	local ok, result = pcall(function()
+		return remote:InvokeServer(table.unpack(args, 1, n))
+	end)
+	if not ok then
+		warn("[PassUnlocker] Raid invoke failed: " .. tostring(result))
+		return nil
+	end
+	return result
+end
+
+local function raidCreate(cfg)
+	return raidInvoke("create", cfg.diff, cfg.boss)
+end
+
+local function raidStart()
+	return raidInvoke("start", nil, nil)
+end
+
+local function raidOnce(cfg)
+	local res = raidCreate(cfg)
+	if type(res) ~= "table" or not res.ok or type(res.party) ~= "table" then
+		return false, res
+	end
+	-- after entering the raid, enable raidAuto on the server
+	setRaidAuto(true)
+	local state = res.party.state
+	if state == "lobby" then
+		task.wait(1)
+		local startRes = raidStart()
+		return true, startRes
+	end
+	return true, res
+end
+
+local function autoRaidLoop(myId)
+	while raidConfig.running and raidConfig.runId == myId do
+		local ok = raidOnce(currentRaidCfg())
+		if not ok then
+			print("[PassUnlocker] Raid returned 0, looping again in " .. raidConfig.delay .. "s")
+		end
+		local waited = 0
+		while raidConfig.running and raidConfig.runId == myId and waited < raidConfig.delay do
+			task.wait(1)
+			waited = waited + 1
+		end
+	end
+	print("[PassUnlocker] Auto Raid stopped")
+end
+
+local raidHeader = Instance.new("TextLabel")
+raidHeader.Size = UDim2.new(1, -4, 0, 22)
+raidHeader.BackgroundTransparency = 1
+raidHeader.Text = "RAID"
+raidHeader.TextColor3 = Color3.fromRGB(150, 150, 165)
+raidHeader.TextSize = 11
+raidHeader.Font = Enum.Font.GothamBold
+raidHeader.TextXAlignment = Enum.TextXAlignment.Left
+raidHeader.Parent = scroll
+
+local function addRow(labelText, btnText)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 34)
+	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+	row.BorderSizePixel = 0
+	row.Parent = scroll
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -74, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.fromOffset(56, 24)
+	btn.Position = UDim2.new(1, -62, 0.5, -12)
+	btn.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+	btn.Text = btnText or ""
+	btn.TextSize = 12
+	btn.Font = Enum.Font.GothamBold
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+	return lbl, btn
+end
+
+-- boss selector (choose which boss)
+local bossLbl, bossBtn = addRow("RAID BOSS", "")
+bossBtn.Size = UDim2.fromOffset(96, 24)
+bossBtn.Position = UDim2.new(1, -102, 0.5, -12)
+bossLbl.Size = UDim2.new(1, -114, 1, 0)
+local function refreshBossRow()
+	bossBtn.Text = RAID_BOSS_NAMES[raidConfig.bossIndex]
+end
+bossBtn.MouseButton1Click:Connect(function()
+	raidConfig.bossIndex = raidConfig.bossIndex % #RAID_BOSS_NAMES + 1
+	refreshBossRow()
+end)
+refreshBossRow()
+
+-- level selector (1-3)
+local levelLbl, levelBtn = addRow("RAID LEVEL", "")
+local function refreshLevelRow()
+	levelBtn.Text = "Lv" .. raidConfig.diff
+end
+levelBtn.MouseButton1Click:Connect(function()
+	raidConfig.diff = raidConfig.diff % 3 + 1
+	refreshLevelRow()
+end)
+refreshLevelRow()
+
+-- auto toggle
+local _, autoBtn = addRow("AUTO RAID", "OFF")
+local function refreshAutoRow()
+	autoBtn.Text = raidConfig.running and "ON" or "OFF"
+	autoBtn.BackgroundColor3 = raidConfig.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+end
+autoBtn.MouseButton1Click:Connect(function()
+	if not raidConfig.running then
+		raidConfig.running = true
+		raidConfig.runId = raidConfig.runId + 1
+		local myId = raidConfig.runId
+		refreshAutoRow()
+		task.spawn(function()
+			autoRaidLoop(myId)
+		end)
+	else
+		raidConfig.running = false
+		refreshAutoRow()
+	end
+end)
+refreshAutoRow()
+
+-- single raid
+addActionRow("RAID ONCE", "GO", function()
+	raidOnce(currentRaidCfg())
+end)
+
+unlockAllBtn.MouseButton1Click:Connect(function()
+	for _, pass in ipairs(passList) do
+		env._UnlockedPasses[pass.key] = true
+	end
+	refreshAll()
+end)
+
+resetAllBtn.MouseButton1Click:Connect(function()
+	for _, pass in ipairs(passList) do
+		env._UnlockedPasses[pass.key] = false
+	end
+	refreshAll()
+end)
+
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	body.Visible = not minimized
+	main.Size = minimized and UDim2.fromOffset(270, 34) or UDim2.fromOffset(270, 355)
+	minBtn.Text = minimized and "+" or "-"
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	main.Visible = false
+end)
+
+-- ฟังก์ชันช่วยทำระบบลาก (Drag) แยกความแตกต่างระหว่างการลากกับการคลิก
+local function makeDraggable(dragHandle, targetFrame, onClickCallback)
+	local dragging = false
+	local moved = false
+	local dragStart = nil
+	local startPos = nil
+
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStart = input.Position
+			startPos = targetFrame.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 5 then
+				moved = true
+			end
+			targetFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+			dragging = false
+			if not moved and onClickCallback then
+				onClickCallback()
+			end
+		end
+	end)
+end
+
+makeDraggable(titleBar, main, nil)
+makeDraggable(toggleBtn, toggleBtn, function()
+	main.Visible = not main.Visible
+end)
+
+-- ============================================================
+--  BOOT  |  ใช้ค่า CONFIG ด้านบนตอนโหลดสคริปต์
+-- ============================================================
+task.spawn(function()
+	task.wait(2)
+
+	-- ส่ง skip/hide summon ไปที่ server ตาม CONFIG
+	if optState.skipSummon then
+		fireOpt("skipSummon", true)
+	end
+	if optState.hideSummon then
+		fireOpt("hideSummon", true)
+	end
+
+	-- auto summon
+	if CONFIG.autoSummon then
+		summonState.running = true
+		summonState.runId = summonState.runId + 1
+		local sid = summonState.runId
+		refreshAutoSummonRow()
+		task.spawn(function()
+			autoSummonLoop(sid)
+		end)
+	end
+
+	-- auto roll all banners
+	if CONFIG.summonAllBanners then
+		summonAllState.running = true
+		summonAllState.runId = summonAllState.runId + 1
+		local abid = summonAllState.runId
+		refreshAutoAllRow()
+		task.spawn(function()
+			autoSummonAllLoop(abid)
+		end)
+	end
+
+	-- auto code
+	if CONFIG.autoCode then
+		task.spawn(redeemAllCodes)
+	end
+
+	-- auto claim
+	if CONFIG.autoClaim then
+		claimState.running = true
+		claimState.runId = claimState.runId + 1
+		local cid = claimState.runId
+		refreshClaimRow()
+		task.spawn(function()
+			autoClaimLoop(cid)
+		end)
+	end
+
+	-- auto raid
+	if CONFIG.autoRaid then
+		raidConfig.running = true
+		raidConfig.runId = raidConfig.runId + 1
+		local rid = raidConfig.runId
+		refreshAutoRow()
+		task.spawn(function()
+			autoRaidLoop(rid)
+		end)
+	end
+
+	print("[PassUnlocker] CONFIG loaded")
+end)
