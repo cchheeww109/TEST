@@ -1,43 +1,3 @@
--- ============================================================
---  CONFIG  |  ตั้งค่าเปิด/ปิดฟังก์ชันทั้งหมด (true = เปิด, false = ปิด)
--- ============================================================
-local CONFIG = {
-	-- Gamepass
-	unlockPasses = true,
-
-	-- SUMMON (Setting remote: opt)
-	skipSummon = true,
-	hideSummon = true,
-
-	-- SUMMON (Roll remote)
-	autoSummon = false,
-	summonAllBanners = false, -- สุ่มวนทุก banner อัตโนมัติ
-	summonBanner = "sorcerer", -- "sorcerer","shadow","pride","swordswoman","knight","herohunter","devil","footprints","comnamder","sline","thorn",
-	summonAmount = 50,
-	summonDelay = 3, -- วินาที
-
-	-- AUTO CODE
-	autoCode = true,
-	codeList = {
-		"310KCCU",
-		"200KCCU",
-		"150KCCU",
-		"100KCCU",
-		"50KCCU",
-		"40KCCU",
-	},
-
-	-- AUTO CLAIM
-	autoClaim = true,
-	claimDelay = 5, -- วินาที
-
-	-- AUTO RAID
-	autoRaid = true,
-	raidBoss = "rb_golem", -- "raid_gun" / "rb_golem" / "rb_twin"
-	raidLevel = 1, -- 1 ถึง 3
-	raidDelay = 5, -- วินาที
-}
-
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -438,109 +398,152 @@ local function getRollRemote()
 	return RollRemote
 end
 
-local SUMMON_BANNERS = {
-	"sorcerer",
-	"shadow",
-	"pride",
-	"swordswoman",
-	"knight",
-	"herohunter",
-	"devil",
-	"footprints",
-	"comnamder",
-	"sline",
-	"thorn",
+-- ตู้มาตรฐาน 12 ตู้ (arg4) — ที่มา: ReplicatedStorage.Client.BannerUI.SummonSheets
+local STANDARD_BANNERS = {
+	"overseer", "shadow", "pride", "swordsman", "herox", "sorcerer",
+	"knight", "herohunter", "ashknight", "firefoot", "moonfang", "hawk",
 }
+
+-- ตู้ Event (arg2) — ใส่ชื่อตู้ event ที่ยังเปิดอยู่
+local EVENT_BANNERS = CONFIG.eventBanners or {}
+
+-- ตู้ที่เกม "แจ้งว่าเป็นตู้เปิดอยู่ตอนนี้" (อาจเปลี่ยนตามเวลา)
+-- NOTE: require/เรียกฟังก์ชันของ BannerUI ต้องทำในเธรดแยกเท่านั้น
+-- เพราะเมื่อเธรดเรียกฟังก์ชันของ module เกม capability ของเธรดจะเปลี่ยน
+-- แล้วสร้าง/แก้ Instance ต่อไม่ได้ (error: "cannot access 'Instance' (lacking capability Plugin)")
+-- ดังนั้นเธรดอื่นจะอ่านค่าจาก featuredCache (string) อย่างเดียว
+local BannerUITable
+local featuredCache
+local function getFeaturedBanner()
+	return featuredCache
+end
+
+task.spawn(function()
+	local ok, mod = pcall(function()
+		return ReplicatedStorage:WaitForChild("Client", 5):WaitForChild("BannerUI", 5)
+	end)
+	if not ok or not mod then
+		return
+	end
+	local ok2, tbl = pcall(require, mod)
+	if not ok2 or type(tbl) ~= "table" then
+		return
+	end
+	BannerUITable = tbl
+	while true do
+		if type(BannerUITable.FeaturedNow) == "function" then
+			local ok3, res = pcall(BannerUITable.FeaturedNow)
+			if ok3 and type(res) == "string" and res ~= "" then
+				featuredCache = res
+			end
+		end
+		task.wait(5)
+	end
+end)
+
+-- รายการตู้ที่เลือกได้: FEATURED (ตัวแรก) + ตู้มาตรฐาน + ตู้ Event
+local function bannerOptions()
+	local list = {
+		{ label = "FEATURED", banner = "featured", slot = 4 },
+	}
+	for _, b in ipairs(STANDARD_BANNERS) do
+		list[#list + 1] = { label = b, banner = b, slot = 4 }
+	end
+	for _, b in ipairs(EVENT_BANNERS) do
+		if type(b) == "string" and b ~= "" then
+			list[#list + 1] = { label = b, banner = b, slot = 2 }
+		end
+	end
+	return list
+end
 
 local summonState = {
 	amount = CONFIG.summonAmount,
-	category = CONFIG.summonBanner,
-	mode = "normal",
 	delay = CONFIG.summonDelay,
+	mode = CONFIG.summonMode or "normal",
+	index = 1, -- 1 = FEATURED, 2.. = ตู้ในรายการ
 	running = false,
 	runId = 0,
 }
 
-local function doSummon(category)
-	category = category or summonState.category
+-- ถ้า CONFIG.summonBanner เป็นชื่อตู้ ให้เลือกตู้นั้นเป็นค่าเริ่มต้น
+for i, o in ipairs(bannerOptions()) do
+	if o.banner == CONFIG.summonBanner then
+		summonState.index = i
+		break
+	end
+end
+
+local function selectedOption()
+	local opts = bannerOptions()
+	if summonState.index < 1 or summonState.index > #opts then
+		summonState.index = 1
+	end
+	return opts[summonState.index]
+end
+
+-- สุ่มตู้ที่เลือก: opt = { banner, slot } (คืน true ถ้าสำเร็จ / false, เหตุผล)
+local function doSummon(opt)
+	opt = opt or selectedOption()
+	local banner = opt.banner
+	if banner == "featured" then
+		banner = getFeaturedBanner() or "overseer"
+	end
 	local remote = getRollRemote()
 	if not remote then
 		warn("[PassUnlocker] Roll remote not found")
-		return false
+		return false, "remote not found"
 	end
 	local ok, result = pcall(function()
-		return remote:InvokeServer(summonState.amount, nil, nil, category, summonState.mode)
+		if opt.slot == 2 then
+			return remote:InvokeServer(summonState.amount, banner, nil, nil, summonState.mode)
+		end
+		return remote:InvokeServer(summonState.amount, nil, nil, banner, summonState.mode)
 	end)
 	if not ok then
-		warn("[PassUnlocker] Roll failed (" .. tostring(category) .. "): " .. tostring(result))
-		return false
+		warn("[PassUnlocker] Roll failed (" .. tostring(banner) .. "): " .. tostring(result))
+		return false, tostring(result)
 	end
 	if type(result) == "table" and type(result.results) == "table" then
 		local newCount = 0
-		local newList = {}
 		for _, r in ipairs(result.results) do
 			if type(r) == "table" and r.new then
 				newCount = newCount + 1
-				table.insert(newList, tostring(r.key))
 			end
 		end
 		print(string.format(
-			"[PassUnlocker] Summoned [%s] %d, new=%d%s",
-			tostring(category),
+			"[PassUnlocker] Summoned [%s] x%d, new=%d",
+			tostring(banner),
 			#result.results,
-			newCount,
-			newCount > 0 and (" [" .. table.concat(newList, ", ") .. "]") or ""
+			newCount
 		))
+		return true
 	elseif type(result) == "table" and result.ok == false then
-		warn("[PassUnlocker] Roll rejected (" .. tostring(category) .. "): " .. tostring(result.msg or result.reason or "unknown"))
-		return false
+		local reason = tostring(result.msg or result.reason or "unknown")
+		warn("[PassUnlocker] Roll rejected (" .. tostring(banner) .. "): " .. reason)
+		return false, reason
 	else
-		print("[PassUnlocker] Summon result (" .. tostring(category) .. "):", result)
+		print("[PassUnlocker] Summon result (" .. tostring(banner) .. "):", result)
+		return true
 	end
-	return true
 end
 
 local function autoSummonLoop(myId)
 	while summonState.running and summonState.runId == myId do
-		doSummon()
+		local ok, success, reason = pcall(doSummon)
+		if not ok then
+			warn("[PassUnlocker] doSummon error: " .. tostring(success))
+		elseif not success and reason and string.find(tostring(reason), "too fast") and summonState.delay <= 0 then
+			task.wait(1)
+		end
 		local waited = 0
 		while summonState.running and summonState.runId == myId and waited < summonState.delay do
 			task.wait(1)
 			waited = waited + 1
 		end
+		task.wait()
 	end
 	print("[PassUnlocker] Auto Summon stopped")
-end
-
--- roll ผ่านทุก banner ในลิสต์ทีละ banner
-local summonAllState = {
-	running = false,
-	runId = 0,
-}
-
-local function doSummonAll()
-	for _, banner in ipairs(SUMMON_BANNERS) do
-		doSummon(banner)
-		task.wait(summonState.delay)
-	end
-	return true
-end
-
-local function autoSummonAllLoop(myId)
-	while summonAllState.running and summonAllState.runId == myId do
-		for _, banner in ipairs(SUMMON_BANNERS) do
-			if not (summonAllState.running and summonAllState.runId == myId) then
-				break
-			end
-			doSummon(banner)
-			local waited = 0
-			while summonAllState.running and summonAllState.runId == myId and waited < summonState.delay do
-				task.wait(1)
-				waited = waited + 1
-			end
-		end
-	end
-	print("[PassUnlocker] Auto All Banners stopped")
 end
 
 local function addActionRow(labelText, btnText, onClick)
@@ -578,19 +581,30 @@ local function addActionRow(labelText, btnText, onClick)
 end
 
 local bannerBtn
-bannerBtn = addActionRow("SUMMON BANNER", summonState.category, function()
-	for i, b in ipairs(SUMMON_BANNERS) do
-		if b == summonState.category then
-			summonState.category = SUMMON_BANNERS[i % #SUMMON_BANNERS + 1]
-			break
-		end
+local function refreshBannerBtn()
+	if not bannerBtn then
+		return
 	end
-	bannerBtn.Text = summonState.category
+	local opt = selectedOption()
+	local text = opt.label
+	if opt.banner == "featured" then
+		text = getFeaturedBanner() or "featured"
+	end
+	bannerBtn.Text = text
+end
+bannerBtn = addActionRow("เลือกตู้ที่จะสุ่ม (ตัวแรก = featured ปัจจุบัน)", "", function()
+	local opts = bannerOptions()
+	summonState.index = (summonState.index % #opts) + 1
+	refreshBannerBtn()
+end)
+refreshBannerBtn()
+
+addActionRow("SUMMON ตู้ที่เลือก (x" .. summonState.amount .. ")", "ROLL", function()
+	doSummon(selectedOption())
+	refreshBannerBtn()
 end)
 
-addActionRow("SUMMON x" .. summonState.amount, "ROLL", doSummon)
-
-local autoSummonBtn = addActionRow("AUTO SUMMON (every " .. summonState.delay .. "s)", "OFF", function() end)
+local autoSummonBtn = addActionRow("AUTO SUMMON ตู้ที่เลือก (ทุก " .. summonState.delay .. " วิ)", "OFF", function() end)
 local function refreshAutoSummonRow()
 	autoSummonBtn.Text = summonState.running and "ON" or "OFF"
 	autoSummonBtn.BackgroundColor3 = summonState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
@@ -610,31 +624,6 @@ autoSummonBtn.MouseButton1Click:Connect(function()
 	end
 end)
 refreshAutoSummonRow()
-
--- roll all banners (one pass)
-addActionRow("ROLL ALL BANNERS (" .. #SUMMON_BANNERS .. ")", "ROLL", doSummonAll)
-
--- auto roll all banners (loop)
-local autoAllBtn = addActionRow("AUTO ALL BANNERS (every " .. summonState.delay .. "s)", "OFF", function() end)
-local function refreshAutoAllRow()
-	autoAllBtn.Text = summonAllState.running and "ON" or "OFF"
-	autoAllBtn.BackgroundColor3 = summonAllState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
-end
-autoAllBtn.MouseButton1Click:Connect(function()
-	if not summonAllState.running then
-		summonAllState.running = true
-		summonAllState.runId = summonAllState.runId + 1
-		local myId = summonAllState.runId
-		refreshAutoAllRow()
-		task.spawn(function()
-			autoSummonAllLoop(myId)
-		end)
-	else
-		summonAllState.running = false
-		refreshAutoAllRow()
-	end
-end)
-refreshAutoAllRow()
 
 -- ===== Auto Code (RemoteFunction: ReplicatedStorage.Remotes.Code) =====
 local CodeRemote
@@ -833,6 +822,7 @@ local function raidInvoke(...)
 end
 
 local function raidCreate(cfg)
+	print("[PassUnlocker] Raid create -> boss=" .. tostring(cfg.boss) .. " level=" .. tostring(cfg.diff))
 	return raidInvoke("create", cfg.diff, cfg.boss)
 end
 
@@ -1061,17 +1051,6 @@ task.spawn(function()
 		refreshAutoSummonRow()
 		task.spawn(function()
 			autoSummonLoop(sid)
-		end)
-	end
-
-	-- auto roll all banners
-	if CONFIG.summonAllBanners then
-		summonAllState.running = true
-		summonAllState.runId = summonAllState.runId + 1
-		local abid = summonAllState.runId
-		refreshAutoAllRow()
-		task.spawn(function()
-			autoSummonAllLoop(abid)
 		end)
 	end
 
