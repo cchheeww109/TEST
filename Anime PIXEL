@@ -42,14 +42,45 @@ local CONFIG = getgenv().CONFIG or {
 	autoClaim = true,
 	claimDelay = 5, -- วินาที
 
+	-- AUTO JOIN GUILD (CLAIM tab: สำหรับตัวที่ยังไม่มี Guild)
+	autoJoinGuild = true, -- true = ถ้าไม่มี Guild ให้ browse แล้ว join Guild ที่เปิดรับ (mode open) อัตโนมัติ
+	guildJoinRetry = 8, -- วินาทีระหว่างลองใหม่
+
+	guildJoinName = "peeter", -- ชื่อ Guild ที่จะค้นหาแล้ว join ("" = เอา guild open แรกที่เจอ)
+	guildJoinFallback = true, -- true = ถ้าหาชื่อที่ตั้งไม่เจอ/เต็ม ให้ join guild open อื่นแทน
+
+	-- AUTO GUILD BOSS (RAID tab)
+	autoGuildBoss = true, -- true = เริ่ม AUTO GUILD BOSS ตอนโหลด (bossstart -> bossagain)
+	guildBossDelay = 2, -- วินาทีระหว่างตรวจ/ยิงซ้ำ
+
+	-- AUTO SPEED (AUTO tab)
+	autoBattleSpeed = true, -- true = ยิง Setting:FireServer("speed", battleSpeedValue)
+	battleSpeedValue = 3, -- ค่า speed (2 = 2x ฟรี / 3 = 3x ต้องมี pass 3x SPEED)
+	speedResendInterval = 15, -- วินาทีระหว่างการยิงซ้ำ
+
+	-- AUTO PET HATCH (SUMMON tab)
+	autoHatchPet = true, -- true = ฟักไข่ Pet ธรรมดา (normal egg) อัตโนมัติตอนโหลดจนหมด
+	petHatchAmount = 1, -- จำนวนไข่ต่อครั้ง
+	petHatchDelay = 0.8, -- วินาทีระหว่างการฟักแต่ละครั้ง
+	petHatchStartDelay = 3, -- วินาทีรอหลังโหลดก่อนเริ่มฟัก
+
+	-- AUTO SUMMON WINDOW (SUMMON tab: gems >= high -> summon until gems <= low -> stop)
+	summonWindowEnabled = false, -- true = เริ่มระบบตอนโหลด (ค่าเริ่มต้นปิด เพื่อไม่ให้เพชรถูกใช้เอง)
+	summonWindowHigh = 50000, -- เพชร >= ค่านี้ = เริ่มสุ่ม
+	summonWindowLow = 1000, -- สุ่มจนเพชร <= ค่านี้ = หยุดสุ่ม (รอถึง high อีกครั้ง)
+	smartSummonWindowEnabled = false, -- true = เริ่ม AUTO SMART SUMMON WINDOW ตอนโหลด (แยกสวิตช์จาก Smart Summon ปกติ)
+	summonWindowBanner = "overseer", -- ตู้ที่จะสุ่ม (ชื่อตู้มาตรฐาน หรือ "featured")
+	summonWindowAmount = 10, -- จำนวนต่อครั้ง
+	summonWindowDelay = 1, -- วินาทีระหว่างการสุ่มแต่ละครั้ง
+
 	-- AUTO RAID
-	autoRaid = true,
+	autoRaid = false, -- ปิดไว้: ให้ SmartPlay คุม Story/Raid ตามเลเวลเอง
 	raidBoss = "raid_gun", -- "raid_gun" / "rb_golem" / "rb_twin"
 	raidLevel = 1, -- 1 ถึง 3
 	raidDelay = 5, -- วินาที
 
 	-- DATA FEED (ดึงข้อมูลผู้เล่นจาก server ผ่าน Client.PlayerData)
-	dataFeed = false, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
+	dataFeed = true, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
 	dataFeedInterval = 5, -- วินาทีระหว่างการดึงข้อมูล
 
 	-- DATA FREEZE (client-side local lock only; server keeps real value, resets on rejoin)
@@ -1184,6 +1215,10 @@ local smartState = {
 	runId = 0,
 	phase = "featured",
 	lastPity = nil,
+	window = false,
+	winPhase = "wait",
+	winGems = 0,
+	winStatus = "WAIT",
 }
 
 local autoSummonBtn = addActionRow("AUTO SUMMON ตู้ที่เลือก (ทุก " .. summonState.delay .. " วิ)", "OFF", function() end)
@@ -1200,6 +1235,9 @@ autoSummonBtn.MouseButton1Click:Connect(function()
 			if env._refreshSmartRow then
 				pcall(env._refreshSmartRow)
 			end
+		end
+		if type(env._stopSummonWindow) == "function" then
+			pcall(env._stopSummonWindow)
 		end
 		summonState.running = true
 		summonState.runId = summonState.runId + 1
@@ -1220,7 +1258,7 @@ beginCard("SMART SUMMON")
 
 local SMART_TARGET_PRESETS = { 1000, 2000, 3000, 3500, 4000, 4200, 4400, 4500, 4600, 4700, 4800, 4850, 4900 }
 
-local function readFreshPity()
+local function readFreshFeed()
 	if env.DataFeed and type(env.DataFeed.refresh) == "function" then
 		pcall(env.DataFeed.refresh)
 	end
@@ -1233,16 +1271,29 @@ local function readFreshPity()
 		end
 	end
 	if type(snap) == "table" then
-		return tonumber(snap.mythicPity) or 0
+		return tonumber(snap.mythicPity) or 0, tonumber(snap.gems)
 	end
-	return nil
+	return nil, nil
+end
+
+local function readFreshPity()
+	local p = readFreshFeed()
+	return p
 end
 
 local function autoSmartLoop(myId)
 	local target0 = tonumber(CONFIG.smartPityTarget) or 4000
 	local queenBanner = tostring(CONFIG.smartQueueBanner or "queenshounds")
-	logEvent("Smart: starting (target pity=" .. tostring(target0) .. ", queen banner=" .. queenBanner .. ")")
-	local pity = readFreshPity()
+	if smartState.window == true then
+		smartState.winPhase = "wait"
+		smartState.winStatus = "WAIT"
+		smartState.winGems = 0
+		logEvent("SmartWindow: ON (gems >= " .. tostring(CONFIG.summonWindowHigh or 50000) .. " -> smart summon [featured -> queen] until gems <= " .. tostring(CONFIG.summonWindowLow or 1000) .. ")")
+	else
+		logEvent("Smart: starting (target pity=" .. tostring(target0) .. ", queen banner=" .. queenBanner .. ")")
+	end
+	local pity, gems0 = readFreshFeed()
+	smartState.winGems = tonumber(gems0) or 0
 	if pity ~= nil and pity >= target0 and pity < 5000 then
 		smartState.phase = "queen"
 	else
@@ -1252,71 +1303,136 @@ local function autoSmartLoop(myId)
 	logEvent("Smart: phase=" .. tostring(smartState.phase) .. " pity=" .. tostring(pity))
 	while smartState.running and smartState.runId == myId do
 		local targetNow = tonumber(CONFIG.smartPityTarget) or 4000
-		local curPity = readFreshPity()
+		local curPity, curGems
+		if smartState.window == true then
+			curPity, curGems = readFreshFeed()
+		else
+			curPity = readFreshFeed()
+		end
 		if curPity == nil then
 			curPity = smartState.lastPity or 0
 		end
-		if smartState.phase == "featured" and curPity >= targetNow then
-			smartState.phase = "queen"
-			logEvent("Smart: pity " .. tostring(curPity) .. " >= " .. tostring(targetNow) .. " -> switch to " .. tostring(CONFIG.smartQueueBanner))
-		elseif smartState.phase == "queen" and smartState.lastPity ~= nil and curPity < smartState.lastPity then
-			logEvent("Smart: guaranteed mythic on queen banner (pity " .. tostring(smartState.lastPity) .. " -> " .. tostring(curPity) .. ") -> back to featured")
-			smartState.phase = "featured"
+		if curGems ~= nil then
+			smartState.winGems = tonumber(curGems) or smartState.winGems
 		end
-		local opt
-		if smartState.phase == "queen" then
-			opt = { banner = CONFIG.smartQueueBanner or "queenshounds", slot = 2, label = "QUEEN" }
-		else
-			opt = { banner = "featured", slot = 4, label = "FEATURED" }
-		end
-		local before = curPity
-		local ok, success, reason = pcall(doSummon, opt)
-		if not ok then
-			logEvent("Smart: roll error: " .. tostring(success))
-		elseif not success then
-			local low = string.lower(tostring(reason or ""))
-			if string.find(low, "gem") or string.find(low, "not enough") or string.find(low, "afford") or string.find(low, "fund") or string.find(low, "cost") then
+		local canRoll = true
+		if smartState.window == true then
+			local high = tonumber(CONFIG.summonWindowHigh) or 50000
+			local low = tonumber(CONFIG.summonWindowLow) or 1000
+			if high > 3000000 then
+				high = 3000000
+			end
+			if low >= high then
+				logEvent("SmartWindow: invalid low " .. tostring(low) .. " >= high " .. tostring(high) .. " -> OFF")
+				smartState.winStatus = "INVALID"
 				smartState.running = false
-				logEvent("Smart stopped: " .. tostring(reason))
 				break
 			end
-			if string.find(low, "too fast") then
-				task.wait(1)
-			else
-				logEvent("Smart roll failed [" .. tostring(opt.label) .. "]: " .. tostring(reason))
+			local g = tonumber(curGems)
+			if smartState.winPhase == "wait" then
+				canRoll = false
+				if g ~= nil and g >= high then
+					smartState.winPhase = "spend"
+					canRoll = true
+					smartState.winStatus = "SPEND " .. tostring(g)
+					logEvent("SmartWindow: gems " .. tostring(g) .. " >= " .. tostring(high) .. " -> start smart summon")
+				else
+					smartState.winStatus = "WAIT " .. tostring(g) .. "/" .. tostring(high)
+				end
+			elseif smartState.winPhase == "spend" then
+				if g ~= nil and g <= low then
+					smartState.winPhase = "wait"
+					canRoll = false
+					smartState.winStatus = "DONE " .. tostring(g)
+					logEvent("SmartWindow: gems " .. tostring(g) .. " <= " .. tostring(low) .. " -> stop (wait gems >= " .. tostring(high) .. ")")
+				elseif g == nil then
+					canRoll = false
+					smartState.winStatus = "NO GEMS DATA"
+				else
+					smartState.winStatus = "SUM " .. tostring(g)
+				end
 			end
-		else
-			local after = readFreshPity()
-			if after ~= nil then
-				smartState.lastPity = after
-				if smartState.phase == "queen" and after < before then
-					smartState.phase = "featured"
-					logEvent("Smart: GUARANTEE hit on queen banner -> pity reset to " .. tostring(after) .. " -> back to featured")
-				elseif smartState.phase == "featured" and after >= targetNow then
-					smartState.phase = "queen"
-					logEvent("Smart: pity " .. tostring(after) .. " reached target " .. tostring(targetNow) .. " -> switch to " .. tostring(CONFIG.smartQueueBanner))
+		end
+		if canRoll and smartState.running and smartState.runId == myId then
+			if smartState.phase == "featured" and curPity >= targetNow then
+				smartState.phase = "queen"
+				logEvent("Smart: pity " .. tostring(curPity) .. " >= " .. tostring(targetNow) .. " -> switch to " .. tostring(CONFIG.smartQueueBanner))
+			elseif smartState.phase == "queen" and smartState.lastPity ~= nil and curPity < smartState.lastPity then
+				logEvent("Smart: guaranteed mythic on queen banner (pity " .. tostring(smartState.lastPity) .. " -> " .. tostring(curPity) .. ") -> back to featured")
+				smartState.phase = "featured"
+			end
+			local opt
+			if smartState.phase == "queen" then
+				opt = { banner = CONFIG.smartQueueBanner or "queenshounds", slot = 2, label = "QUEEN" }
+			else
+				opt = { banner = "featured", slot = 4, label = "FEATURED" }
+			end
+			local before = curPity
+			local ok, success, reason = pcall(doSummon, opt)
+			if not ok then
+				logEvent("Smart: roll error: " .. tostring(success))
+			elseif not success then
+				local lowR = string.lower(tostring(reason or ""))
+				if string.find(lowR, "gem") or string.find(lowR, "not enough") or string.find(lowR, "afford") or string.find(lowR, "fund") or string.find(lowR, "cost") then
+					smartState.running = false
+					logEvent("Smart stopped: " .. tostring(reason))
+					break
+				end
+				if string.find(lowR, "too fast") then
+					task.wait(1)
+				else
+					logEvent("Smart roll failed [" .. tostring(opt.label) .. "]: " .. tostring(reason))
 				end
 			else
-				smartState.lastPity = before
+				local after, gemsAfter = readFreshFeed()
+				if gemsAfter ~= nil then
+					smartState.winGems = tonumber(gemsAfter) or smartState.winGems
+				end
+				if after ~= nil then
+					smartState.lastPity = after
+					if smartState.phase == "queen" and after < before then
+						smartState.phase = "featured"
+						logEvent("Smart: GUARANTEE hit on queen banner -> pity reset to " .. tostring(after) .. " -> back to featured")
+					elseif smartState.phase == "featured" and after >= targetNow then
+						smartState.phase = "queen"
+						logEvent("Smart: pity " .. tostring(after) .. " reached target " .. tostring(targetNow) .. " -> switch to " .. tostring(CONFIG.smartQueueBanner))
+					end
+				else
+					smartState.lastPity = before
+				end
+			end
+			if env._refreshSmartRow then
+				pcall(env._refreshSmartRow)
+			end
+			if env._refreshSmartStatus then
+				pcall(env._refreshSmartStatus)
+			end
+			local waited = 0
+			local gap = tonumber(summonState.delay) or 0
+			if gap < 0.4 then
+				gap = 0.4
+			end
+			while smartState.running and smartState.runId == myId and waited < gap do
+				task.wait(0.2)
+				waited = waited + 0.2
+			end
+		else
+			if env._refreshSmartRow then
+				pcall(env._refreshSmartRow)
+			end
+			if env._refreshSmartStatus then
+				pcall(env._refreshSmartStatus)
+			end
+			local waited0 = 0
+			while smartState.running and smartState.runId == myId and waited0 < 1.0 do
+				task.wait(0.2)
+				waited0 = waited0 + 0.2
 			end
 		end
-		if env._refreshSmartRow then
-			pcall(env._refreshSmartRow)
-		end
-		if env._refreshSmartStatus then
-			pcall(env._refreshSmartStatus)
-		end
-		local waited = 0
-		local gap = tonumber(summonState.delay) or 0
-		if gap < 0.4 then
-			gap = 0.4
-		end
-		while smartState.running and smartState.runId == myId and waited < gap do
-			task.wait(0.2)
-			waited = waited + 0.2
-		end
 	end
-	smartState.running = false
+	if smartState.runId == myId then
+		smartState.running = false
+	end
 	if env._refreshSmartRow then
 		pcall(env._refreshSmartRow)
 	end
@@ -1332,10 +1448,13 @@ end
 
 local smartTargetBtn
 local smartToggleBtn
+local smartWinToggleBtn
 local smartInfoBtn
 
 local function refreshSmartRow()
 	local on = smartState.running == true
+	local winOn = on and smartState.window == true
+	local plainOn = on and smartState.window ~= true
 	if smartTargetBtn then
 		smartTargetBtn.Text = smartTargetLabel()
 	end
@@ -1343,6 +1462,9 @@ local function refreshSmartRow()
 		if not on then
 			smartInfoBtn.Text = "IDLE"
 			smartInfoBtn.BackgroundColor3 = UI.off
+		elseif winOn then
+			smartInfoBtn.Text = tostring(smartState.winStatus or "WIN") .. " P" .. tostring(smartState.lastPity or 0)
+			smartInfoBtn.BackgroundColor3 = smartState.phase == "queen" and UI.accent or UI.select
 		elseif smartState.phase == "queen" then
 			smartInfoBtn.Text = "QUEEN " .. tostring(smartState.lastPity or 0)
 			smartInfoBtn.BackgroundColor3 = UI.accent
@@ -1352,8 +1474,12 @@ local function refreshSmartRow()
 		end
 	end
 	if smartToggleBtn then
-		smartToggleBtn.Text = on and "ON" or "OFF"
-		smartToggleBtn.BackgroundColor3 = on and UI.green or UI.off
+		smartToggleBtn.Text = plainOn and "ON" or "OFF"
+		smartToggleBtn.BackgroundColor3 = plainOn and UI.green or UI.off
+	end
+	if smartWinToggleBtn then
+		smartWinToggleBtn.Text = winOn and "ON" or "OFF"
+		smartWinToggleBtn.BackgroundColor3 = winOn and UI.green or UI.off
 	end
 end
 env._refreshSmartRow = refreshSmartRow
@@ -1392,13 +1518,21 @@ smartInfoBtn.TextSize = 10
 
 smartToggleBtn = addActionRow("SMART SUMMON (FEATURED -> QUEEN)", "OFF", function() end)
 smartToggleBtn.MouseButton1Click:Connect(function()
-	if not smartState.running then
+	local plainOn = smartState.running and smartState.window ~= true
+	if not plainOn then
+		if smartState.running then
+			smartState.running = false
+		end
 		if summonState.running then
 			summonState.running = false
 			if env._refreshAutoSummonRow then
 				pcall(env._refreshAutoSummonRow)
 			end
 		end
+		if type(env._stopSummonWindow) == "function" then
+			pcall(env._stopSummonWindow)
+		end
+		smartState.window = false
 		smartState.running = true
 		smartState.runId = smartState.runId + 1
 		local myId = smartState.runId
@@ -1411,10 +1545,431 @@ smartToggleBtn.MouseButton1Click:Connect(function()
 		refreshSmartRow()
 	end
 end)
+
+local function startSmartWindow()
+	if smartState.running and smartState.window == true then
+		return false
+	end
+	if smartState.running then
+		smartState.running = false
+	end
+	if summonState.running then
+		summonState.running = false
+		if env._refreshAutoSummonRow then
+			pcall(env._refreshAutoSummonRow)
+		end
+	end
+	if type(env._stopSummonWindow) == "function" then
+		pcall(env._stopSummonWindow)
+	end
+	smartState.window = true
+	smartState.winPhase = "wait"
+	smartState.winGems = 0
+	smartState.winStatus = "WAIT"
+	smartState.running = true
+	smartState.runId = smartState.runId + 1
+	local myId = smartState.runId
+	refreshSmartRow()
+	task.spawn(function()
+		autoSmartLoop(myId)
+	end)
+	return true
+end
+env._startSmartSummonWindow = startSmartWindow
+
+smartWinToggleBtn = addActionRow("SMART SUMMON WINDOW (featured -> queen, gems high -> low)", "OFF", function() end)
+smartWinToggleBtn.MouseButton1Click:Connect(function()
+	local winOn = smartState.running and smartState.window == true
+	if not winOn then
+		startSmartWindow()
+	else
+		smartState.running = false
+		refreshSmartRow()
+	end
+end)
 refreshSmartRow()
 endCard()
 
 end
+beginCard("PET HATCH & SUMMON WINDOW")
+
+do
+local petHatchState = { running = false, runId = 0, status = "OFF", hatched = 0 }
+
+local function petHatchLoop(myId)
+	local waitS = tonumber(CONFIG.petHatchStartDelay) or 3
+	local w = 0
+	while petHatchState.running and petHatchState.runId == myId and w < waitS do
+		task.wait(0.5)
+		w = w + 0.5
+	end
+	if petHatchState.running and petHatchState.runId == myId then
+		logEvent("PetHatch: ON (normal eggs)")
+		local total = 0
+		local done = false
+		while petHatchState.running and petHatchState.runId == myId and not done do
+			local remote = nil
+			pcall(function()
+				remote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Pet", 5)
+			end)
+			if not remote then
+				petHatchState.status = "NO REMOTE"
+				logEvent("PetHatch: Pet remote not found")
+				done = true
+			else
+				local amount = tonumber(CONFIG.petHatchAmount) or 1
+				if amount < 1 then
+					amount = 1
+				end
+				local okH, res = pcall(function()
+					return remote:InvokeServer("hatch", amount, nil)
+				end)
+				if okH and type(res) == "table" and res.ok == true and petHatchState.runId == myId then
+					local names = {}
+					local nres = 0
+					if type(res.results) == "table" then
+						nres = #res.results
+						for _, r in ipairs(res.results) do
+							if type(r) == "string" then
+								names[#names + 1] = r
+							elseif type(r) == "table" then
+								names[#names + 1] = tostring(r.name or r.key or r.unit or r.id or "unit")
+							end
+						end
+					end
+					total = total + amount
+					petHatchState.hatched = total
+					local left = tonumber(res.eggs) or 0
+					petHatchState.status = "EGGS " .. tostring(left)
+					logEvent("PetHatch: hatched " .. tostring(nres) .. " [" .. table.concat(names, ",") .. "] (eggs left " .. tostring(left) .. ")")
+					if left <= 0 then
+						done = true
+					else
+						task.wait(tonumber(CONFIG.petHatchDelay) or 0.8)
+					end
+				elseif petHatchState.runId == myId then
+					local msg
+					if okH then
+						if type(res) == "table" then
+							msg = tostring(res.msg or res.out or res.reason or "not ok")
+						else
+							msg = tostring(res)
+						end
+					else
+						msg = tostring(res)
+					end
+					petHatchState.status = "STOP " .. msg
+					logEvent("PetHatch: stopped: " .. msg)
+					done = true
+				else
+					done = true
+				end
+			end
+			if not done then
+				task.wait(0.15)
+			end
+		end
+		if petHatchState.runId == myId then
+			petHatchState.running = false
+			if petHatchState.status ~= "NO REMOTE" then
+				petHatchState.status = "OFF"
+			end
+		end
+		if env._refreshPetHatchRow then
+			pcall(env._refreshPetHatchRow)
+		end
+		logEvent("PetHatch: OFF (hatched x" .. tostring(total) .. ")")
+	end
+end
+
+local petHatchBtn
+local function startPetHatch()
+	if petHatchState.running then
+		return
+	end
+	petHatchState.running = true
+	petHatchState.runId = petHatchState.runId + 1
+	petHatchState.status = "START"
+	local myId = petHatchState.runId
+	if env._refreshPetHatchRow then
+		pcall(env._refreshPetHatchRow)
+	end
+	task.spawn(function()
+		petHatchLoop(myId)
+	end)
+end
+petHatchBtn = addActionRow("AUTO HATCH PET (normal egg)", "OFF", function() end)
+env._refreshPetHatchRow = function()
+	petHatchBtn.Text = petHatchState.running and "ON" or "OFF"
+	petHatchBtn.BackgroundColor3 = petHatchState.running and UI.green or UI.off
+end
+petHatchBtn.MouseButton1Click:Connect(function()
+	if not petHatchState.running then
+		startPetHatch()
+	else
+		petHatchState.running = false
+		petHatchState.runId = petHatchState.runId + 1
+		petHatchState.status = "OFF"
+		env._refreshPetHatchRow()
+		logEvent("PetHatch: OFF (manual)")
+	end
+end)
+env._startPetHatch = startPetHatch
+env._refreshPetHatchRow()
+end
+
+do
+local swState = { running = false, runId = 0, status = "IDLE", phase = "wait", gems = 0 }
+local SW_BANNERS = { "featured", "overseer", "shadow", "pride", "swordsman", "herox", "sorcerer", "knight", "herohunter", "ashknight", "firefoot", "moonfang", "hawk" }
+local SW_HIGH = { 5000, 10000, 20000, 30000, 50000, 75000, 100000, 150000, 200000, 300000, 500000, 750000, 1000000, 1500000, 2000000, 2500000, 3000000 }
+local SW_LOW = { 0, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000 }
+
+local function swNextNum(map, cur)
+	for _, v in ipairs(map) do
+		if v > cur then
+			return v
+		end
+	end
+	return map[1]
+end
+
+local function swNextBanner(cur)
+	for i, v in ipairs(SW_BANNERS) do
+		if tostring(v) == tostring(cur) then
+			return SW_BANNERS[(i % #SW_BANNERS) + 1]
+		end
+	end
+	return SW_BANNERS[1]
+end
+
+local function swReadGems()
+	if env.DataFeed and type(env.DataFeed.refresh) == "function" then
+		pcall(env.DataFeed.refresh)
+	end
+	task.wait(0.35)
+	local snap = nil
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local okS, s = pcall(env.DataFeed.get)
+		if okS and type(s) == "table" then
+			snap = s
+		end
+	end
+	if type(snap) == "table" then
+		return tonumber(snap.gems)
+	end
+	return nil
+end
+
+local swLoop
+swLoop = function(myId)
+	local high = tonumber(CONFIG.summonWindowHigh) or 50000
+	local low = tonumber(CONFIG.summonWindowLow) or 1000
+	if high > 3000000 then
+		high = 3000000
+	end
+	if low >= high then
+		logEvent("SummonWindow: invalid low " .. tostring(low) .. " >= high " .. tostring(high) .. " -> OFF")
+		swState.status = "INVALID"
+		swState.running = false
+		if env._refreshSwRow then
+			pcall(env._refreshSwRow)
+		end
+		return
+	end
+	logEvent("SummonWindow: ON (gems >= " .. tostring(high) .. " -> summon [" .. tostring(CONFIG.summonWindowBanner or "overseer") .. "] until gems <= " .. tostring(low) .. ")")
+	while swState.running and swState.runId == myId do
+		local gems = swReadGems()
+		swState.gems = tonumber(gems) or 0
+		if gems == nil then
+			swState.status = "NO GEMS DATA"
+			logEvent("SummonWindow: cannot read gems")
+			task.wait(2)
+		elseif swState.phase == "wait" then
+			if gems >= high then
+				swState.phase = "spend"
+				swState.status = "SPEND " .. tostring(gems)
+				logEvent("SummonWindow: gems " .. tostring(gems) .. " >= " .. tostring(high) .. " -> start summon")
+			else
+				swState.status = "WAIT " .. tostring(gems) .. "/" .. tostring(high)
+			end
+		else
+			if gems <= low then
+				swState.phase = "wait"
+				swState.status = "DONE " .. tostring(gems)
+				logEvent("SummonWindow: gems " .. tostring(gems) .. " <= " .. tostring(low) .. " -> stop summon (wait gems >= " .. tostring(high) .. ")")
+			elseif swState.running and swState.runId == myId then
+				local banner = tostring(CONFIG.summonWindowBanner or "overseer")
+				local amount = tonumber(CONFIG.summonWindowAmount) or 10
+				swState.status = "SUMMON " .. tostring(gems)
+				local okD, success, why = pcall(env._doSummon, { banner = banner, slot = 4, amount = amount, label = "WINDOW" })
+				if okD and success then
+					if env._refreshSwRow then
+						pcall(env._refreshSwRow)
+					end
+					task.wait(tonumber(CONFIG.summonWindowDelay) or 1)
+				else
+					local reason
+					if okD then
+						reason = tostring(why or "unknown")
+					else
+						reason = tostring(success)
+					end
+					swState.status = "FAIL " .. reason
+					logEvent("SummonWindow: summon failed: " .. reason)
+					swState.running = false
+				end
+			end
+		end
+		if swState.running and swState.runId == myId then
+			task.wait(0.3)
+		end
+	end
+	if swState.runId == myId then
+		swState.running = false
+		if swState.status ~= "INVALID" and string.sub(swState.status, 1, 4) ~= "FAIL" then
+			swState.status = "OFF"
+		end
+	end
+	if env._refreshSwRow then
+		pcall(env._refreshSwRow)
+	end
+	logEvent("SummonWindow: stop (" .. tostring(swState.status) .. ")")
+end
+
+local swHighBtn, swLowBtn, swBannerBtn, swAmountBtn, swToggleBtn, swInfoBtn
+
+local function swRefresh()
+	if swHighBtn then
+		local hv = tonumber(CONFIG.summonWindowHigh) or 50000
+		if hv > 3000000 then
+			hv = 3000000
+		end
+		swHighBtn.Text = tostring(hv)
+	end
+	if swLowBtn then
+		swLowBtn.Text = tostring(tonumber(CONFIG.summonWindowLow) or 1000)
+	end
+	if swBannerBtn then
+		swBannerBtn.Text = tostring(CONFIG.summonWindowBanner or "overseer")
+	end
+	if swAmountBtn then
+		swAmountBtn.Text = "x" .. tostring(tonumber(CONFIG.summonWindowAmount) or 10)
+	end
+	if swToggleBtn then
+		swToggleBtn.Text = swState.running and "ON" or "OFF"
+		swToggleBtn.BackgroundColor3 = swState.running and UI.green or UI.off
+	end
+end
+env._refreshSwRow = swRefresh
+
+local function startSw()
+	if swState.running then
+		return
+	end
+	if type(env._doSummon) ~= "function" then
+		logEvent("SummonWindow: roll helper not ready")
+		return
+	end
+	if type(env._stopSmartSummon) == "function" then
+		pcall(env._stopSmartSummon)
+	end
+	if summonState.running then
+		summonState.running = false
+		if env._refreshAutoSummonRow then
+			pcall(env._refreshAutoSummonRow)
+		end
+	end
+	swState.running = true
+	swState.runId = swState.runId + 1
+	swState.phase = "wait"
+	swState.status = "START"
+	local myId = swState.runId
+	swRefresh()
+	task.spawn(function()
+		swLoop(myId)
+	end)
+end
+env._startSummonWindow = startSw
+	env._stopSummonWindow = function()
+		if swState.running then
+			swState.running = false
+			swState.runId = swState.runId + 1
+			swState.status = "OFF"
+			swRefresh()
+			logEvent("SummonWindow: OFF (stopped)")
+			return true
+		end
+		return false
+	end
+
+swHighBtn = addActionRow("WINDOW: HIGH GEMS (start summon when gems >=)", "", function()
+	local curH = tonumber(CONFIG.summonWindowHigh) or 50000
+	if curH > 3000000 then
+		curH = 3000000
+	end
+	CONFIG.summonWindowHigh = swNextNum(SW_HIGH, curH)
+	swRefresh()
+end)
+swLowBtn = addActionRow("WINDOW: LOW GEMS (stop when gems <=)", "", function()
+	CONFIG.summonWindowLow = swNextNum(SW_LOW, tonumber(CONFIG.summonWindowLow) or 1000)
+	swRefresh()
+end)
+swBannerBtn = addActionRow("WINDOW: BANNER TO SUMMON", "", function()
+	CONFIG.summonWindowBanner = swNextBanner(CONFIG.summonWindowBanner or "overseer")
+	swRefresh()
+end)
+swAmountBtn = addActionRow("WINDOW: SUMMON AMOUNT", "", function()
+	local cur = tonumber(CONFIG.summonWindowAmount) or 10
+	if cur < 10 then
+		cur = 10
+	else
+		cur = cur + 10
+	end
+	if cur > 100 then
+		cur = 10
+	end
+	CONFIG.summonWindowAmount = cur
+	swRefresh()
+end)
+swInfoBtn = addActionRow("WINDOW: STATUS (BANNER)", "IDLE", function() end)
+swToggleBtn = addActionRow("AUTO SUMMON WINDOW (gems high -> low)", "OFF", function() end)
+swToggleBtn.MouseButton1Click:Connect(function()
+	if not swState.running then
+		startSw()
+	else
+		swState.running = false
+		swState.runId = swState.runId + 1
+		swState.status = "OFF"
+		swRefresh()
+		logEvent("SummonWindow: OFF (manual)")
+	end
+end)
+if not env._swStatusWorker then
+	env._swStatusWorker = true
+	task.spawn(function()
+		while env._swStatusWorker == true do
+			task.wait(1)
+			local g = swState.gems
+			if type(env.DataFeed) == "table" and type(env.DataFeed.get) == "function" then
+				local okG, snapG = pcall(env.DataFeed.get)
+				if okG and type(snapG) == "table" and tonumber(snapG.gems) then
+					g = tonumber(snapG.gems)
+				end
+			end
+			local status = tostring(swState.status or "IDLE") .. " gems " .. tostring(g or 0)
+			if swInfoBtn and swInfoBtn.Text ~= status then
+				pcall(function()
+					swInfoBtn.Text = status
+				end)
+			end
+		end
+	end)
+end
+swRefresh()
+end
+
+endCard()
+
 -- ===== Auto Code (RemoteFunction: ReplicatedStorage.Remotes.Code) =====
 local redeemAllCodes
 do
@@ -1557,6 +2112,191 @@ end)
 refreshClaimRow()
 
 addActionRow("CLAIM ONCE", "GO", doClaim)
+
+-- Auto Join Guild (RemoteFunction: ReplicatedStorage.Remotes.Guild -> "view"/"browse"/"join")
+do
+local GuildRemoteClaim
+pcall(function()
+	GuildRemoteClaim = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Guild", 5)
+end)
+local function getGuildRemoteClaim()
+	if GuildRemoteClaim then
+		return GuildRemoteClaim
+	end
+	pcall(function()
+		GuildRemoteClaim = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Guild", 5)
+	end)
+	return GuildRemoteClaim
+end
+
+local guildJoinState = { running = false, runId = 0, status = "OFF" }
+
+local function guildJoinLoop(myId)
+	while guildJoinState.running and guildJoinState.runId == myId do
+		local remote = getGuildRemoteClaim()
+		if not remote then
+			guildJoinState.status = "NO REMOTE"
+			logEvent("GuildJoin: Guild remote not found")
+		else
+			local okV, resV = pcall(function()
+				return remote:InvokeServer("view")
+			end)
+			local view = nil
+			if okV and type(resV) == "table" and resV.ok == true then
+				if type(resV.view) == "table" then
+					view = resV.view
+				else
+					view = resV
+				end
+			end
+			if view and type(view.guild) == "table" then
+				guildJoinState.status = "IN GUILD"
+				logEvent("GuildJoin: already in guild " .. tostring(view.guild.name or view.guild.id or "?"))
+				guildJoinState.running = false
+			elseif view == nil then
+				guildJoinState.status = "VIEW FAIL"
+				local vmsg
+				if okV then
+					vmsg = type(resV) == "table" and tostring(resV.msg or resV.out or "not ok") or tostring(resV)
+				else
+					vmsg = tostring(resV)
+				end
+				logEvent("GuildJoin: view failed: " .. vmsg)
+			else
+				guildJoinState.status = "BROWSING"
+				local wantRaw = tostring(CONFIG.guildJoinName or "")
+				local wantName = string.lower(wantRaw)
+				local function browseGuilds(term)
+					local okB, resB = pcall(function()
+						if type(term) == "string" and term ~= "" then
+							return remote:InvokeServer("browse", term, nil, nil, nil)
+						end
+						return remote:InvokeServer("browse")
+					end)
+					if okB and type(resB) == "table" and resB.ok and type(resB.list) == "table" then
+						return resB.list
+					end
+					return nil
+				end
+				local function pickOpen(list, nameFilter)
+					if type(list) ~= "table" then
+						return nil
+					end
+					for _, g in ipairs(list) do
+						if type(g) == "table" and tostring(g.mode or "") == "open" then
+							local cnt = tonumber(g.count) or 0
+							local cap = tonumber(g.cap) or 0
+							if (cap <= 0 or cnt < cap) and (nameFilter == nil or string.lower(tostring(g.name or "")) == nameFilter) then
+								return g
+							end
+						end
+					end
+					return nil
+				end
+				local pick = nil
+				local list = nil
+				if wantName ~= "" then
+					list = browseGuilds(wantRaw)
+					pick = pickOpen(list, wantName)
+					if not pick then
+						pick = pickOpen(list, nil)
+					end
+				end
+				if not pick and (wantName == "" or CONFIG.guildJoinFallback ~= false) then
+					local all = browseGuilds(nil)
+					if all then
+						list = list or all
+						pick = pickOpen(all, nil)
+					end
+				end
+				if wantRaw ~= "" then
+					logEvent("GuildJoin: search '" .. wantRaw .. "' -> " .. (pick and tostring(pick.name or pick.id) or "not found"))
+				end
+				if pick then
+					local gid = tostring(pick.id or "")
+					local gname = tostring(pick.name or gid)
+					guildJoinState.status = "JOINING"
+					logEvent("GuildJoin: joining " .. gname .. " (" .. gid .. ") " .. tostring(pick.count) .. "/" .. tostring(pick.cap))
+					local okJ, resJ = pcall(function()
+						return remote:InvokeServer("join", gid, nil, nil, nil)
+					end)
+					if okJ and type(resJ) == "table" and resJ.ok == true then
+						local jname = gname
+						local jv = resJ.view
+						if type(jv) == "table" and type(jv.guild) == "table" then
+							jname = tostring(jv.guild.name or jname)
+						end
+						guildJoinState.status = "JOINED"
+						logEvent("GuildJoin: JOINED " .. jname)
+						guildJoinState.running = false
+					else
+						local jmsg
+						if okJ then
+							jmsg = type(resJ) == "table" and tostring(resJ.msg or resJ.out or "not ok") or tostring(resJ)
+						else
+							jmsg = tostring(resJ)
+						end
+						guildJoinState.status = "JOIN FAIL"
+						logEvent("GuildJoin: join " .. gname .. " failed: " .. jmsg)
+					end
+				else
+					guildJoinState.status = "NO OPEN GUILD"
+					logEvent("GuildJoin: no open guild in browse list (" .. tostring(list and #list or 0) .. ")")
+				end
+			end
+		end
+		if env._refreshGuildJoinRow then
+			pcall(env._refreshGuildJoinRow)
+		end
+		local w = 0
+		local gap = tonumber(CONFIG.guildJoinRetry) or 8
+		if gap < 1 then
+			gap = 1
+		end
+		while guildJoinState.running and guildJoinState.runId == myId and w < gap do
+			task.wait(0.5)
+			w = w + 0.5
+		end
+	end
+	if env._refreshGuildJoinRow then
+		pcall(env._refreshGuildJoinRow)
+	end
+	logEvent("GuildJoin: stopped (" .. tostring(guildJoinState.status) .. ")")
+end
+
+local function startGuildJoin()
+	if guildJoinState.running then
+		return
+	end
+	guildJoinState.running = true
+	guildJoinState.runId = guildJoinState.runId + 1
+	guildJoinState.status = "CHECK"
+	local myId = guildJoinState.runId
+	logEvent("GuildJoin: ON")
+	if env._refreshGuildJoinRow then
+		pcall(env._refreshGuildJoinRow)
+	end
+	task.spawn(function()
+		guildJoinLoop(myId)
+	end)
+end
+
+local guildJoinBtn = addActionRow("AUTO JOIN GUILD (no guild, open guilds)", "OFF", function() end)
+env._refreshGuildJoinRow = function()
+	guildJoinBtn.Text = guildJoinState.running and "ON" or "OFF"
+	guildJoinBtn.BackgroundColor3 = guildJoinState.running and UI.green or UI.off
+end
+guildJoinBtn.MouseButton1Click:Connect(function()
+	if not guildJoinState.running then
+		startGuildJoin()
+	else
+		guildJoinState.running = false
+		env._refreshGuildJoinRow()
+	end
+end)
+env._startGuildJoin = startGuildJoin
+env._refreshGuildJoinRow()
+end
 
 end
 -- ===== Auto Raid (RemoteFunction: ReplicatedStorage.Remotes.Raid) =====
@@ -1992,6 +2732,10 @@ local function autoSmartPlayLoop(myId)
 				end
 				smartPlayState.status = "STORY LV" .. tostring(lvl)
 				if smartPlayState.running then
+					if raidConfig.running then
+						smartPlayStopRaid()
+						logEvent("SmartPlay: story mode -> stop Auto Raid")
+					end
 					if env._storyBlockedByRaid == true then
 						env._storyBlockedByRaid = false
 						smartPlayLeaveRaid()
@@ -2011,6 +2755,10 @@ local function autoSmartPlayLoop(myId)
 				end
 				smartPlayState.status = "RAID LV" .. tostring(lvl)
 				if smartPlayState.running then
+					if smartPlayStoryOn() then
+						smartPlayStopStory()
+						logEvent("SmartPlay: raid mode -> stop Auto Story")
+					end
 					smartPlayStartRaid()
 				end
 				if env._refreshSmartPlayRow then
@@ -2020,11 +2768,13 @@ local function autoSmartPlayLoop(myId)
 			end
 		end
 	end
-	smartPlayState.running = false
-	smartPlayState.mode = "idle"
-	smartPlayState.status = "IDLE"
-	if env._refreshSmartPlayRow then
-		pcall(env._refreshSmartPlayRow)
+	if smartPlayState.runId == myId then
+		smartPlayState.running = false
+		smartPlayState.mode = "idle"
+		smartPlayState.status = "IDLE"
+		if env._refreshSmartPlayRow then
+			pcall(env._refreshSmartPlayRow)
+		end
 	end
 	print("[PassUnlocker] Auto Smart Play stopped")
 end
@@ -2043,6 +2793,9 @@ env._smartPlayStart = function()
 			pcall(env._refreshAutoSummonRow)
 		end
 	end
+	if type(env._stopSummonWindow) == "function" then
+		pcall(env._stopSummonWindow)
+	end
 	if type(env._stopSmartSummon) == "function" then
 		pcall(env._stopSmartSummon)
 	end
@@ -2055,6 +2808,22 @@ env._smartPlayStart = function()
 	task.spawn(function()
 		autoSmartPlayLoop(myId)
 	end)
+	return true
+end
+
+env._smartPlayStop = function()
+	if not smartPlayState.running then
+		return false
+	end
+	smartPlayState.running = false
+	smartPlayState.runId = smartPlayState.runId + 1
+	smartPlayState.mode = "idle"
+	smartPlayState.status = "PAUSED"
+	smartPlayStopStory()
+	smartPlayStopRaid()
+	smartPlayLeaveRaid()
+	refreshSmartPlayRow()
+	logEvent("SmartPlay: paused")
 	return true
 end
 
@@ -2143,6 +2912,160 @@ refreshAutoRow()
 addActionRow("RAID ONCE", "GO", function()
 	raidOnce(currentRaidCfg())
 end)
+
+-- Auto Guild Boss (RemoteFunction: ReplicatedStorage.Remotes.Guild -> "bossstart"/"bossagain")
+do
+local GuildRemoteBoss
+pcall(function()
+	GuildRemoteBoss = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Guild", 5)
+end)
+local function getGuildRemoteBoss()
+	if GuildRemoteBoss then
+		return GuildRemoteBoss
+	end
+	pcall(function()
+		GuildRemoteBoss = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Guild", 5)
+	end)
+	return GuildRemoteBoss
+end
+
+local gbState = { running = false, runId = 0, busyUntil = 0, started = false, status = "OFF" }
+
+local function gbLoop(myId)
+	while gbState.running and gbState.runId == myId do
+		local remote = getGuildRemoteBoss()
+		if not remote then
+			gbState.status = "NO REMOTE"
+			logEvent("GuildBoss: Guild remote not found")
+		else
+			local okV, resV = pcall(function()
+				return remote:InvokeServer("view")
+			end)
+			local view = nil
+			if okV and type(resV) == "table" and resV.ok == true then
+				if type(resV.view) == "table" then
+					view = resV.view
+				else
+					view = resV
+				end
+			end
+			local guild = view and view.guild
+			if type(guild) ~= "table" then
+				gbState.status = "NO GUILD"
+			else
+				local boss = guild.boss
+				if type(boss) ~= "table" then
+					gbState.status = "NO BOSS"
+				elseif boss.dead == true then
+					gbState.status = "BOSS DEAD"
+					logEvent("GuildBoss: boss is dead -> OFF")
+					gbState.running = false
+				else
+					local tries = tonumber(boss.tries) or 0
+					local maxTries = tonumber(boss.maxTries) or 0
+					local btime = tonumber(boss.time) or 60
+					if tries <= 0 then
+						gbState.status = "NO TRIES"
+						logEvent("GuildBoss: no attempts left (" .. tostring(tries) .. "/" .. tostring(maxTries) .. ") -> OFF")
+						gbState.running = false
+					elseif os.clock() >= gbState.busyUntil then
+						local act = gbState.started and "bossagain" or "bossstart"
+						local okA, resA = pcall(function()
+							return remote:InvokeServer(act)
+						end)
+						if okA and type(resA) == "table" and resA.ok == true then
+							gbState.started = true
+							gbState.busyUntil = os.clock() + btime + 4
+							gbState.status = "FIGHT " .. tostring(btime) .. "s"
+							logEvent("GuildBoss: " .. act .. " ok (tries left " .. tostring(tries) .. "/" .. tostring(maxTries) .. ")")
+						else
+							local amsg
+							if okA then
+								amsg = type(resA) == "table" and tostring(resA.msg or resA.out or "not ok") or tostring(resA)
+							else
+								amsg = tostring(resA)
+							end
+							gbState.status = "FAIL"
+							logEvent("GuildBoss: " .. act .. " -> " .. amsg)
+							local low = string.lower(amsg)
+							if string.find(low, "no attempt") or string.find(low, "no tries") or string.find(low, "left today") then
+								gbState.running = false
+							end
+						end
+					else
+						gbState.status = "FIGHT " .. tostring(math.ceil(gbState.busyUntil - os.clock())) .. "s"
+					end
+				end
+			end
+		end
+		if env._refreshGuildBossRow then
+			pcall(env._refreshGuildBossRow)
+		end
+		local w = 0
+		local gap = tonumber(CONFIG.guildBossDelay) or 2
+		if gap < 1 then
+			gap = 1
+		end
+		while gbState.running and gbState.runId == myId and w < gap do
+			task.wait(0.5)
+			w = w + 0.5
+		end
+	end
+	if env._refreshGuildBossRow then
+		pcall(env._refreshGuildBossRow)
+	end
+	logEvent("GuildBoss: stopped (" .. tostring(gbState.status) .. ")")
+	if gbState.status == "NO TRIES" or gbState.status == "BOSS DEAD" then
+		if CONFIG.smartPlay and type(env._smartPlayStart) == "function" then
+			local okR, started = pcall(env._smartPlayStart)
+			if okR and started then
+				logEvent("GuildBoss: done -> resume SmartPlay (story/raid)")
+			end
+		end
+	end
+end
+
+local function startGuildBoss()
+	if gbState.running then
+		return
+	end
+	gbState.running = true
+	gbState.runId = gbState.runId + 1
+	gbState.started = false
+	gbState.busyUntil = 0
+	gbState.status = "CHECK"
+	local myId = gbState.runId
+	logEvent("GuildBoss: ON")
+	if type(env._smartPlayStop) == "function" then
+		local okP, paused = pcall(env._smartPlayStop)
+		if okP and paused then
+			logEvent("GuildBoss: paused SmartPlay")
+		end
+	end
+	if env._refreshGuildBossRow then
+		pcall(env._refreshGuildBossRow)
+	end
+	task.spawn(function()
+		gbLoop(myId)
+	end)
+end
+
+local _, gbBtn = addRow("AUTO GUILD BOSS (bossagain)", "OFF")
+env._refreshGuildBossRow = function()
+	gbBtn.Text = gbState.running and "ON" or "OFF"
+	gbBtn.BackgroundColor3 = gbState.running and UI.green or UI.off
+end
+gbBtn.MouseButton1Click:Connect(function()
+	if not gbState.running then
+		startGuildBoss()
+	else
+		gbState.running = false
+		env._refreshGuildBossRow()
+	end
+end)
+env._startGuildBoss = startGuildBoss
+env._refreshGuildBossRow()
+end
 
 endCard()
 end
@@ -3211,6 +4134,11 @@ task.spawn(function()
 		end)
 	end
 
+	-- auto join guild (CLAIM tab)
+	if CONFIG.autoJoinGuild and type(env._startGuildJoin) == "function" then
+		task.spawn(env._startGuildJoin)
+	end
+
 	-- auto raid
 	if CONFIG.autoRaid then
 		raidConfig.running = true
@@ -3225,8 +4153,28 @@ task.spawn(function()
 	-- auto smart play (RAID tab main)
 	if CONFIG.smartPlay then
 		if type(env._smartPlayStart) == "function" then
-			task.spawn(env._smartPlayStart)
+			env._smartPlayStart()
 		end
+	end
+
+	-- auto guild boss (RAID tab): pause SmartPlay -> loop until tries exhausted -> resume story/raid
+	if CONFIG.autoGuildBoss and type(env._startGuildBoss) == "function" then
+		task.spawn(env._startGuildBoss)
+	end
+
+	-- auto hatch pet (SUMMON tab: normal eggs)
+	if CONFIG.autoHatchPet and type(env._startPetHatch) == "function" then
+		task.spawn(env._startPetHatch)
+	end
+
+	-- auto summon window (SUMMON tab: gems high -> low)
+	if CONFIG.summonWindowEnabled and type(env._startSummonWindow) == "function" then
+		task.spawn(env._startSummonWindow)
+	end
+
+	-- auto smart summon window (SUMMON tab: featured -> queen, gems high -> low)
+	if CONFIG.smartSummonWindowEnabled and type(env._startSmartSummonWindow) == "function" then
+		task.spawn(env._startSmartSummonWindow)
 	end
 
 	-- data feed
@@ -3321,6 +4269,7 @@ p5state = {
 	level = CONFIG.autoLevelTeam == true,
 	awaken = CONFIG.autoAwakenTeam == true,
 	crest = CONFIG.autoCrestTeam == true,
+	speed = CONFIG.autoBattleSpeed == true,
 	force = (CONFIG.autoTeamBase == true or CONFIG.autoGearTeam == true or CONFIG.autoUpgradeWornGear == true or CONFIG.autoLevelTeam == true or CONFIG.autoAwakenTeam == true or CONFIG.autoCrestTeam == true),
 }
 p5maxRarity = 5
@@ -3354,6 +4303,7 @@ addP5Toggle("AUTO UPGRADE: WORN GEAR (team)", "upgrade")
 addP5Toggle("AUTO LEVEL: SCROLLS (team)", "level")
 addP5Toggle("AUTO AWAKEN (team)", "awaken")
 addP5Toggle("AUTO CREST ROLL (team)", "crest")
+addP5Toggle("AUTO SPEED (Setting speed=" .. tostring(CONFIG.battleSpeedValue or 3) .. ")", "speed")
 
 local p5RarityBtn
 p5RarityBtn = addActionRow("CREST: ROLL UNTIL RARITY", tostring(CONFIG.crestMinRarity or 4), function()
@@ -3573,27 +4523,91 @@ task.spawn(function()
 		return 0
 	end
 
-	local function bestBaseTeam(data, count)
-		local keys = ownedKeys(data)
-		local scored = {}
-		for _, k in ipairs(keys) do
-			scored[#scored + 1] = { k = k, p = basePower(data, k) }
-		end
-		table.sort(scored, function(a, b)
-			if math.abs(a.p - b.p) > 1e-9 then
-				return a.p > b.p
-			end
-			return tostring(a.k) < tostring(b.k)
-		end)
-		local out = {}
-		local maxN = math.min(tonumber(count) or 4, #scored)
-		for i = 1, maxN do
-			out[i] = scored[i].k
-		end
-		return out, scored
+local function fighterClass(defs, key)
+	local c = defs and defs.Chars and defs.Chars[key]
+	if type(c) == "table" then
+		return string.lower(tostring(c.class or ""))
 	end
+	return ""
+end
 
-	local function sameTeam(a, b)
+local function bestBaseTeam(data, count)
+	local defs = Defs or loadMod("Defs")
+	local keys = ownedKeys(data)
+	local scored = {}
+	local pByKey = {}
+	for _, k in ipairs(keys) do
+		local p = basePower(data, k)
+		scored[#scored + 1] = { k = k, p = p }
+		pByKey[k] = p
+	end
+	table.sort(scored, function(a, b)
+		if math.abs(a.p - b.p) > 1e-9 then
+			return a.p > b.p
+		end
+		return tostring(a.k) < tostring(b.k)
+	end)
+	local maxN = math.min(tonumber(count) or 4, #scored)
+	local picked = {}
+	local pickedSet = {}
+	for i = 1, maxN do
+		picked[i] = scored[i].k
+		pickedSet[picked[i]] = true
+	end
+	local hasTank = false
+	local bestTankOut = nil
+	for _, e in ipairs(scored) do
+		if fighterClass(defs, e.k) == "tank" then
+			if pickedSet[e.k] then
+				hasTank = true
+			elseif bestTankOut == nil then
+				bestTankOut = e.k
+			end
+		end
+	end
+	if not hasTank and bestTankOut ~= nil and maxN > 0 then
+		for i = maxN, 1, -1 do
+			if fighterClass(defs, picked[i]) ~= "tank" then
+				pickedSet[picked[i]] = nil
+				picked[i] = bestTankOut
+				pickedSet[bestTankOut] = true
+				break
+			end
+		end
+	end
+	local tanks = {}
+	local others = {}
+	for i = 1, maxN do
+		local k = picked[i]
+		if fighterClass(defs, k) == "tank" then
+			tanks[#tanks + 1] = k
+		else
+			others[#others + 1] = k
+		end
+	end
+	local function sortPower(list)
+		table.sort(list, function(a, b)
+			local pa = pByKey[a] or 0
+			local pb = pByKey[b] or 0
+			if math.abs(pa - pb) > 1e-9 then
+				return pa > pb
+			end
+			return tostring(a) < tostring(b)
+		end)
+	end
+	sortPower(tanks)
+	sortPower(others)
+	local out = {}
+	for _, k in ipairs(tanks) do
+		out[#out + 1] = k
+	end
+	for _, k in ipairs(others) do
+		out[#out + 1] = k
+	end
+	return out, scored
+end
+
+		local function sameTeam(a, b)
 		if type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then
 			return false
 		end
@@ -3605,36 +4619,46 @@ task.spawn(function()
 		return true
 	end
 
-	local function gearScore(item)
-		if type(item) ~= "table" then
-			return -1
-		end
-		Equip = Equip or loadMod("Equip")
-		local r = tonumber(item.r) or 0
-		local l = tonumber(item.l) or 0
-		local tier = 0
-		local q = 0
-		if Equip ~= nil then
-			if type(Equip.Def) == "function" and type(Equip.Maps) == "table" then
-				local okD, def = pcall(Equip.Def, item.t)
-				if okD and type(def) == "table" and def.map ~= nil then
-					local m = Equip.Maps[def.map]
-					if type(m) == "table" then
-						tier = tonumber(m.tier) or 0
-					end
-				end
-			end
-			if type(Equip.Quality) == "function" then
-				local okQ, v = pcall(Equip.Quality, item)
-				if okQ then
-					q = tonumber(v) or 0
-				end
-			end
-		end
-		return r * 1000000 + tier * 10000 + l * 100 + q
+	local function gearAtk(item)
+	if type(item) ~= "table" then
+		return -1
 	end
+	Equip = Equip or loadMod("Equip")
+	if Equip ~= nil and type(Equip.Value) == "function" then
+		local okV, v = pcall(Equip.Value, item)
+		if okV and type(v) == "table" then
+			local a = tonumber(v.atk)
+			if a ~= nil then
+				return a
+			end
+		end
+	end
+	local st = item.s
+	if type(st) == "table" and tonumber(st.atk) ~= nil then
+		return tonumber(st.atk)
+	end
+	return 0
+end
 
-	local function equipBestGear(data, targets)
+local function gearScore(item)
+	if type(item) ~= "table" then
+		return -1
+	end
+	local atk = gearAtk(item)
+	local r = tonumber(item.r) or 0
+	local l = tonumber(item.l) or 0
+	local q = 0
+	Equip = Equip or loadMod("Equip")
+	if Equip ~= nil and type(Equip.Quality) == "function" then
+		local okQ, v = pcall(Equip.Quality, item)
+		if okQ then
+			q = tonumber(v) or 0
+		end
+	end
+	return atk * 1000000 + r * 10000 + l * 100 + q
+end
+
+		local function equipBestGear(data, targets)
 		Equip = Equip or loadMod("Equip")
 		Meta = Meta or loadMod("Meta")
 		Defs = Defs or loadMod("Defs")
@@ -4019,9 +5043,11 @@ task.spawn(function()
 		end
 	end
 
-	local lastMaint = 0
-	local lastCrest = 0
-	local readyLogged = false
+local lastMaint = 0
+local lastCrest = 0
+local lastSpeedFire = 0
+local speedLogged = false
+local readyLogged = false
 	local diagLogged = false
 
 	local function maintenance(data)
@@ -4030,13 +5056,17 @@ task.spawn(function()
 		local choseBase = nil
 		if p5state.team == true then
 			local chosen, scored = bestBaseTeam(data, teamSize)
+			local pByKey = {}
+			for _, e in ipairs(scored or {}) do
+				pByKey[e.k] = e.p
+			end
 			choseBase = chosen
 			if #chosen == 0 then
 				p5log("Auto team: no owned fighters")
 			elseif sameTeam(data.team, chosen) then
 				local parts = {}
 				for i = 1, #chosen do
-					parts[i] = tostring(chosen[i]) .. "=" .. tostring(math.floor((tonumber(scored and scored[i] and scored[i].p) or 0) + 0.5))
+					parts[i] = tostring(chosen[i]) .. "=" .. tostring(math.floor((tonumber(pByKey[chosen[i]]) or 0) + 0.5))
 				end
 				p5log("Auto team: already best (base) " .. table.concat(parts, ", "))
 			else
@@ -4044,7 +5074,7 @@ task.spawn(function()
 				if ok then
 					local parts = {}
 					for i = 1, #chosen do
-						parts[i] = tostring(chosen[i]) .. "=" .. tostring(math.floor((tonumber(scored and scored[i] and scored[i].p) or 0) + 0.5))
+						parts[i] = tostring(chosen[i]) .. "=" .. tostring(math.floor((tonumber(pByKey[chosen[i]]) or 0) + 0.5))
 					end
 					p5log("Auto team set (base): " .. table.concat(parts, ", "))
 					task.wait(1)
@@ -4228,6 +5258,23 @@ task.spawn(function()
 				if not ok then
 					p5log("Crest error: " .. tostring(err))
 				end
+			end
+		end
+		if p5state.speed == true and (now - lastSpeedFire) >= (tonumber(CONFIG.speedResendInterval) or 15) then
+			lastSpeedFire = now
+			local okSp, errSp = pcall(function()
+				local remote = getSettingRemote()
+				if remote then
+					remote:FireServer("speed", tonumber(CONFIG.battleSpeedValue) or 3)
+				end
+			end)
+			if okSp then
+				if not speedLogged then
+					speedLogged = true
+					logEvent("Speed: Setting speed=" .. tostring(CONFIG.battleSpeedValue or 3) .. " sent")
+				end
+			else
+				p5log("Speed error: " .. tostring(errSp))
 			end
 		end
 		task.wait(0.5)
