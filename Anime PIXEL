@@ -50,8 +50,14 @@ local CONFIG = getgenv().CONFIG or {
 	guildJoinFallback = true, -- true = ถ้าหาชื่อที่ตั้งไม่เจอ/เต็ม ให้ join guild open อื่นแทน
 
 	-- AUTO GUILD BOSS (RAID tab)
-	autoGuildBoss = true, -- true = เริ่ม AUTO GUILD BOSS ตอนโหลด (bossstart -> bossagain)
-	guildBossDelay = 2, -- วินาทีระหว่างตรวจ/ยิงซ้ำ
+	autoGuildBoss = true, -- true = เริ่ม AUTO GUILD BOSS ตอนโหลด (สวิตช์ค้าง ON, เช็ค/ตีอัตโนมัติ + ใช้ร่วม Auto Smart Play)
+	guildBossDelay = 2, -- วินาทีระหว่างตรวจ/ยิงซ้ำตอนกำลังตี
+	guildBossIdleDelay = 10, -- วินาทีระหว่างเช็คตอนรอสิทธิ์ (tries หมด/บอสตาย)
+	-- AUTO RAID ELEMENTAL (RAID tab: ลุย Elemental Rush 3 ครั้ง/ด่าน/วัน + eq unit ธาตุที่ชนะบอสเฉพาะตอนลงด่าน)
+	autoElemRush = true, -- true = เริ่ม AUTO RAID ELEMENTAL ตอนโหลด (สวิตช์ค้าง ON)
+	elemRushIdleDelay = 30, -- วินาทีระหว่างเช็คตอนรอ/โควต้าวันนี้ครบ
+	elemRushFightTimeout = 240, -- วินาทีรอผล elemental ก่อนถือว่า timeout
+	elemAutoBattle = true, -- true = ยิง Setting:FireServer("auto", true) ก่อนเริ่ม elemental (auto-battle)
 
 	-- AUTO SPEED (AUTO tab)
 	autoBattleSpeed = true, -- true = ยิง Setting:FireServer("speed", battleSpeedValue)
@@ -1490,6 +1496,20 @@ env._stopSmartSummon = function()
 		pcall(refreshSmartRow)
 	end
 end
+env._isSmartPlainRunning = function()
+	return smartState.running == true and smartState.window ~= true
+end
+env._isSmartWindowRunning = function()
+	return smartState.running == true and smartState.window == true
+end
+env._stopSmartPlain = function()
+	if smartState.running and smartState.window ~= true then
+		smartState.running = false
+		pcall(refreshSmartRow)
+		return true
+	end
+	return false
+end
 
 smartTargetBtn = addActionRow("SMART: SWITCH TO QUEEN AT PITY", smartTargetLabel(), function()
 	if smartState.running then
@@ -1890,6 +1910,9 @@ local function startSw()
 	end)
 end
 env._startSummonWindow = startSw
+env._isSummonWindowRunning = function()
+	return swState.running == true
+end
 	env._stopSummonWindow = function()
 		if swState.running then
 			swState.running = false
@@ -2681,6 +2704,27 @@ local function autoSmartPlayLoop(myId)
 		smartPlayState.units = units
 		local gems = tonumber(snap and snap.gems) or 0
 		smartPlayState.gems = gems
+		if smartPlayState.running and smartPlayState.runId == myId then
+			local low = tonumber(CONFIG.summonWindowLow) or 1000
+			if low < 0 then
+				low = 0
+			end
+			if gems > 0 and gems <= low then
+				if summonState.running then
+					summonState.running = false
+					if env._refreshAutoSummonRow then
+						pcall(env._refreshAutoSummonRow)
+					end
+					logEvent("SmartPlay: gems " .. tostring(gems) .. " <= " .. tostring(low) .. " -> stop Auto Summon")
+				end
+				if type(env._stopSmartPlain) == "function" then
+					local okP, stoppedPlain = pcall(env._stopSmartPlain)
+					if okP and stoppedPlain == true then
+						logEvent("SmartPlay: gems " .. tostring(gems) .. " <= " .. tostring(low) .. " -> stop Smart Summon")
+					end
+				end
+			end
+		end
 		local maxLvl = tonumber(CONFIG.smartPlayMaxLevel) or 25
 		local gapS = tonumber(CONFIG.smartPlayInterval) or 3
 		if smartPlayState.running and smartPlayState.runId == myId then
@@ -2787,17 +2831,47 @@ env._smartPlayStart = function()
 	if smartPlayState.running then
 		return false
 	end
-	if summonState.running then
-		summonState.running = false
-		if type(env._refreshAutoSummonRow) == "function" then
-			pcall(env._refreshAutoSummonRow)
+	if type(env._isGuildBossFighting) == "function" then
+		local okF, fighting = pcall(env._isGuildBossFighting)
+		if okF and fighting == true then
+			if type(env._guildBossHoldSmartPlay) == "function" then
+				pcall(env._guildBossHoldSmartPlay)
+			end
+			logEvent("SmartPlay: guild boss fighting -> will start after boss")
+			return false
 		end
 	end
-	if type(env._stopSummonWindow) == "function" then
-		pcall(env._stopSummonWindow)
+	if type(env._isElemRushFighting) == "function" then
+		local okE, fightingE = pcall(env._isElemRushFighting)
+		if okE and fightingE == true then
+			if type(env._elemRushHoldSmartPlay) == "function" then
+				pcall(env._elemRushHoldSmartPlay)
+			end
+			logEvent("SmartPlay: elemental rush active -> will start after elemental")
+			return false
+		end
 	end
-	if type(env._stopSmartSummon) == "function" then
-		pcall(env._stopSmartSummon)
+	local anySummon = summonState.running == true
+	if type(env._isSmartPlainRunning) == "function" then
+		local okA, r = pcall(env._isSmartPlainRunning)
+		if okA and r == true then
+			anySummon = true
+		end
+	end
+	if type(env._isSmartWindowRunning) == "function" then
+		local okA, r = pcall(env._isSmartWindowRunning)
+		if okA and r == true then
+			anySummon = true
+		end
+	end
+	if type(env._isSummonWindowRunning) == "function" then
+		local okA, r = pcall(env._isSummonWindowRunning)
+		if okA and r == true then
+			anySummon = true
+		end
+	end
+	if anySummon then
+		logEvent("SmartPlay: summon systems kept running (separate thread)")
 	end
 	smartPlayState.running = true
 	smartPlayState.runId = smartPlayState.runId + 1
@@ -2808,6 +2882,14 @@ env._smartPlayStart = function()
 	task.spawn(function()
 		autoSmartPlayLoop(myId)
 	end)
+	if type(env._guildBossAutoCheck) == "function" then
+		task.spawn(function()
+			local okG, startedG = pcall(env._guildBossAutoCheck)
+			if okG and startedG == true then
+				logEvent("SmartPlay: guild boss check -> fight boss first")
+			end
+		end)
+	end
 	return true
 end
 
@@ -2825,6 +2907,10 @@ env._smartPlayStop = function()
 	refreshSmartPlayRow()
 	logEvent("SmartPlay: paused")
 	return true
+end
+
+env._isSmartPlayRunning = function()
+	return smartPlayState.running == true
 end
 
 smartPlayToggleBtn.MouseButton1Click:Connect(function()
@@ -2929,14 +3015,45 @@ local function getGuildRemoteBoss()
 	return GuildRemoteBoss
 end
 
-local gbState = { running = false, runId = 0, busyUntil = 0, started = false, status = "OFF" }
+local gbState = { running = false, runId = 0, busyUntil = 0, started = false, status = "OFF", pausedSmart = false, skipAuto = false, fighting = false, wake = false }
+
+local function gbResumeSmart(reason)
+	if gbState.pausedSmart ~= true then
+		return
+	end
+	gbState.pausedSmart = false
+	local already = false
+	if type(env._isSmartPlayRunning) == "function" then
+		local okQ, r = pcall(env._isSmartPlayRunning)
+		if okQ and r == true then
+			already = true
+		end
+	end
+	if already then
+		logEvent("GuildBoss: " .. tostring(reason) .. " -> SmartPlay already running")
+		return
+	end
+	if type(env._smartPlayStart) == "function" then
+		local okR, started = pcall(env._smartPlayStart)
+		if okR and started then
+			logEvent("GuildBoss: " .. tostring(reason) .. " -> resume SmartPlay (story/raid)")
+		else
+			logEvent("GuildBoss: resume SmartPlay failed: " .. tostring(started))
+		end
+	end
+end
 
 local function gbLoop(myId)
 	while gbState.running and gbState.runId == myId do
+		local idle = true
 		local remote = getGuildRemoteBoss()
 		if not remote then
+			if gbState.status ~= "NO REMOTE" then
+				logEvent("GuildBoss: Guild remote not found")
+			end
 			gbState.status = "NO REMOTE"
-			logEvent("GuildBoss: Guild remote not found")
+			gbState.fighting = false
+			gbResumeSmart("no remote")
 		else
 			local okV, resV = pcall(function()
 				return remote:InvokeServer("view")
@@ -2952,29 +3069,59 @@ local function gbLoop(myId)
 			local guild = view and view.guild
 			if type(guild) ~= "table" then
 				gbState.status = "NO GUILD"
+				gbState.fighting = false
 			else
 				local boss = guild.boss
 				if type(boss) ~= "table" then
 					gbState.status = "NO BOSS"
-				elseif boss.dead == true then
-					gbState.status = "BOSS DEAD"
-					logEvent("GuildBoss: boss is dead -> OFF")
-					gbState.running = false
+					gbState.fighting = false
 				else
 					local tries = tonumber(boss.tries) or 0
 					local maxTries = tonumber(boss.maxTries) or 0
 					local btime = tonumber(boss.time) or 60
-					if tries <= 0 then
-						gbState.status = "NO TRIES"
-						logEvent("GuildBoss: no attempts left (" .. tostring(tries) .. "/" .. tostring(maxTries) .. ") -> OFF")
-						gbState.running = false
-					elseif os.clock() >= gbState.busyUntil then
+					if boss.dead == true then
+						if gbState.status ~= "BOSS DEAD" then
+							logEvent("GuildBoss: boss is dead -> WAIT (stay ON)")
+						end
+						gbState.status = "BOSS DEAD"
+						gbState.fighting = false
+						gbState.started = false
+						gbResumeSmart("boss dead")
+					elseif tries <= 0 then
+						if gbState.fighting == true and os.clock() < gbState.busyUntil then
+							gbState.status = "FIGHT LAST " .. tostring(math.ceil(gbState.busyUntil - os.clock())) .. "s"
+							idle = false
+						else
+							local waitStatus = "WAIT 0/" .. tostring(maxTries)
+							if gbState.status ~= waitStatus then
+								local prev = tostring(gbState.status or "")
+								if string.sub(prev, 1, 6) == "FIGHT " or string.sub(prev, 1, 10) == "FIGHT LAST" then
+									logEvent("GuildBoss: no attempts left (0/" .. tostring(maxTries) .. ") -> WAIT (stay ON)")
+								else
+									logEvent("GuildBoss: check 0/" .. tostring(maxTries) .. " -> WAIT (stay ON)")
+								end
+							end
+							gbState.status = waitStatus
+							gbState.fighting = false
+							gbState.started = false
+							gbResumeSmart("no tries left")
+						end
+					elseif os.clock() >= gbState.busyUntil and not (type(env._isElemRushFighting) == "function" and select(2, pcall(env._isElemRushFighting)) == true) then
+						if gbState.pausedSmart ~= true and type(env._smartPlayStop) == "function" then
+							local okP, paused = pcall(env._smartPlayStop)
+							if okP and paused == true then
+								gbState.pausedSmart = true
+								logEvent("GuildBoss: paused SmartPlay")
+							end
+						end
+						idle = false
 						local act = gbState.started and "bossagain" or "bossstart"
 						local okA, resA = pcall(function()
 							return remote:InvokeServer(act)
 						end)
 						if okA and type(resA) == "table" and resA.ok == true then
 							gbState.started = true
+							gbState.fighting = true
 							gbState.busyUntil = os.clock() + btime + 4
 							gbState.status = "FIGHT " .. tostring(btime) .. "s"
 							logEvent("GuildBoss: " .. act .. " ok (tries left " .. tostring(tries) .. "/" .. tostring(maxTries) .. ")")
@@ -2985,15 +3132,27 @@ local function gbLoop(myId)
 							else
 								amsg = tostring(resA)
 							end
-							gbState.status = "FAIL"
-							logEvent("GuildBoss: " .. act .. " -> " .. amsg)
 							local low = string.lower(amsg)
-							if string.find(low, "no attempt") or string.find(low, "no tries") or string.find(low, "left today") then
-								gbState.running = false
+							if act == "bossagain" and string.find(low, "no fight") then
+								gbState.started = false
+								gbState.fighting = false
+								gbState.status = "NEW FIGHT"
+								logEvent("GuildBoss: bossagain -> " .. amsg .. " -> try bossstart")
+							else
+								gbState.status = "FAIL"
+								logEvent("GuildBoss: " .. act .. " -> " .. amsg)
+								if string.find(low, "no fight") or string.find(low, "no attempt") or string.find(low, "no tries") or string.find(low, "left today") then
+									gbState.started = false
+									gbState.fighting = false
+									gbState.busyUntil = 0
+									gbState.status = "WAIT 0/" .. tostring(maxTries)
+									gbResumeSmart("no attempts")
+								end
 							end
 						end
 					else
 						gbState.status = "FIGHT " .. tostring(math.ceil(gbState.busyUntil - os.clock())) .. "s"
+						idle = false
 					end
 				end
 			end
@@ -3001,47 +3160,45 @@ local function gbLoop(myId)
 		if env._refreshGuildBossRow then
 			pcall(env._refreshGuildBossRow)
 		end
-		local w = 0
 		local gap = tonumber(CONFIG.guildBossDelay) or 2
 		if gap < 1 then
 			gap = 1
 		end
-		while gbState.running and gbState.runId == myId and w < gap do
+		if idle then
+			gap = tonumber(CONFIG.guildBossIdleDelay) or 10
+			if gap < 2 then
+				gap = 2
+			end
+		end
+		local w = 0
+		while gbState.running and gbState.runId == myId and w < gap and gbState.wake ~= true do
 			task.wait(0.5)
 			w = w + 0.5
 		end
+		gbState.wake = false
 	end
+	gbState.fighting = false
 	if env._refreshGuildBossRow then
 		pcall(env._refreshGuildBossRow)
 	end
 	logEvent("GuildBoss: stopped (" .. tostring(gbState.status) .. ")")
-	if gbState.status == "NO TRIES" or gbState.status == "BOSS DEAD" then
-		if CONFIG.smartPlay and type(env._smartPlayStart) == "function" then
-			local okR, started = pcall(env._smartPlayStart)
-			if okR and started then
-				logEvent("GuildBoss: done -> resume SmartPlay (story/raid)")
-			end
-		end
-	end
+	gbResumeSmart("stopped")
 end
 
 local function startGuildBoss()
 	if gbState.running then
+		gbState.wake = true
 		return
 	end
 	gbState.running = true
 	gbState.runId = gbState.runId + 1
 	gbState.started = false
+	gbState.fighting = false
 	gbState.busyUntil = 0
 	gbState.status = "CHECK"
+	gbState.pausedSmart = false
 	local myId = gbState.runId
-	logEvent("GuildBoss: ON")
-	if type(env._smartPlayStop) == "function" then
-		local okP, paused = pcall(env._smartPlayStop)
-		if okP and paused then
-			logEvent("GuildBoss: paused SmartPlay")
-		end
-	end
+	logEvent("GuildBoss: ON (stay ON, auto check)")
 	if env._refreshGuildBossRow then
 		pcall(env._refreshGuildBossRow)
 	end
@@ -3050,21 +3207,121 @@ local function startGuildBoss()
 	end)
 end
 
-local _, gbBtn = addRow("AUTO GUILD BOSS (bossagain)", "OFF")
+local _, gbBtn = addRow("AUTO GUILD BOSS (stay ON)", "OFF")
 env._refreshGuildBossRow = function()
 	gbBtn.Text = gbState.running and "ON" or "OFF"
 	gbBtn.BackgroundColor3 = gbState.running and UI.green or UI.off
 end
 gbBtn.MouseButton1Click:Connect(function()
 	if not gbState.running then
+		gbState.skipAuto = false
 		startGuildBoss()
 	else
 		gbState.running = false
+		gbState.skipAuto = true
+		gbState.wake = true
 		env._refreshGuildBossRow()
 	end
 end)
 env._startGuildBoss = startGuildBoss
+env._isGuildBossFighting = function()
+	return gbState.running == true and gbState.fighting == true
+end
+env._guildBossHoldSmartPlay = function()
+	if gbState.running == true and gbState.fighting == true then
+		gbState.pausedSmart = true
+		gbState.wake = true
+		return true
+	end
+	return false
+end
+env._guildBossAutoCheck = function()
+	if gbState.skipAuto == true then
+		return false
+	end
+	if CONFIG.autoGuildBoss ~= true then
+		return false
+	end
+	if gbState.running then
+		gbState.wake = true
+		return false
+	end
+	startGuildBoss()
+	return true
+end
 env._refreshGuildBossRow()
+end
+
+-- Auto Raid Elemental (RemoteFunction: Remotes.Elem -> "start"/"slot"; result event "erushend" on Remotes.Battle)
+do
+	env._elemLastEnd = env._elemLastEnd or { seq = 0, key = nil, result = nil, win = false }
+	if not env._elemBattleHooked then
+		env._elemBattleHooked = true
+		local okB, battleRem = pcall(function()
+			return ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Battle", 5)
+		end)
+		if okB and battleRem then
+			battleRem.OnClientEvent:Connect(function(evt, payload)
+				if evt == "erushend" and type(payload) == "table" then
+					local st = env._elemLastEnd
+					if type(st) == "table" then
+						st.key = payload.key
+						st.result = payload.result
+						st.win = payload.result == "win"
+						st.seq = (tonumber(st.seq) or 0) + 1
+					end
+				end
+			end)
+		end
+	end
+
+	local _, elemBtn = addRow("AUTO RAID ELEMENTAL", "OFF")
+	local _, elemStatBtn = addRow("ELEM: STATUS", "-")
+	elemStatBtn.BackgroundColor3 = UI.off
+	env._refreshElemRow = function()
+		local running = false
+		if type(env._isElemRushRunning) == "function" then
+			local okR, r = pcall(env._isElemRushRunning)
+			running = okR and r == true
+		end
+		elemBtn.Text = running and "ON" or "OFF"
+		elemBtn.BackgroundColor3 = running and UI.green or UI.off
+		local st = "-"
+		if type(env._elemRushStatus) == "function" then
+			local okS, sv = pcall(env._elemRushStatus)
+			if okS and sv ~= nil then
+				st = tostring(sv)
+			end
+		end
+		elemStatBtn.Text = st
+	end
+	elemBtn.MouseButton1Click:Connect(function()
+		local running = false
+		if type(env._isElemRushRunning) == "function" then
+			local okR, r = pcall(env._isElemRushRunning)
+			running = okR and r == true
+		end
+		if not running then
+			if type(env._startElemRush) == "function" then
+				pcall(env._startElemRush)
+			end
+		else
+			if type(env._stopElemRush) == "function" then
+				pcall(env._stopElemRush)
+			end
+		end
+		if env._refreshElemRow then
+			pcall(env._refreshElemRow)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			if env._refreshElemRow then
+				pcall(env._refreshElemRow)
+			end
+			task.wait(0.5)
+		end
+	end)
 end
 
 endCard()
@@ -4153,7 +4410,10 @@ task.spawn(function()
 	-- auto smart play (RAID tab main)
 	if CONFIG.smartPlay then
 		if type(env._smartPlayStart) == "function" then
-			env._smartPlayStart()
+			local okSP, spErr = pcall(env._smartPlayStart)
+			if not okSP then
+				logEvent("SmartPlay: start error: " .. tostring(spErr))
+			end
 		end
 	end
 
@@ -4548,60 +4808,38 @@ local function bestBaseTeam(data, count)
 		return tostring(a.k) < tostring(b.k)
 	end)
 	local maxN = math.min(tonumber(count) or 4, #scored)
-	local picked = {}
-	local pickedSet = {}
-	for i = 1, maxN do
-		picked[i] = scored[i].k
-		pickedSet[picked[i]] = true
-	end
-	local hasTank = false
-	local bestTankOut = nil
-	for _, e in ipairs(scored) do
-		if fighterClass(defs, e.k) == "tank" then
-			if pickedSet[e.k] then
-				hasTank = true
-			elseif bestTankOut == nil then
-				bestTankOut = e.k
-			end
-		end
-	end
-	if not hasTank and bestTankOut ~= nil and maxN > 0 then
-		for i = maxN, 1, -1 do
-			if fighterClass(defs, picked[i]) ~= "tank" then
-				pickedSet[picked[i]] = nil
-				picked[i] = bestTankOut
-				pickedSet[bestTankOut] = true
-				break
-			end
-		end
-	end
-	local tanks = {}
-	local others = {}
-	for i = 1, maxN do
-		local k = picked[i]
-		if fighterClass(defs, k) == "tank" then
-			tanks[#tanks + 1] = k
-		else
-			others[#others + 1] = k
-		end
-	end
-	local function sortPower(list)
-		table.sort(list, function(a, b)
-			local pa = pByKey[a] or 0
-			local pb = pByKey[b] or 0
-			if math.abs(pa - pb) > 1e-9 then
-				return pa > pb
-			end
-			return tostring(a) < tostring(b)
-		end)
-	end
-	sortPower(tanks)
-	sortPower(others)
 	local out = {}
-	for _, k in ipairs(tanks) do
+	if maxN <= 0 then
+		return out, scored
+	end
+	local tankPick = nil
+	local dmgPool = {}
+	local otherPool = {}
+	for _, e in ipairs(scored) do
+		local cls = fighterClass(defs, e.k)
+		if cls == "tank" then
+			if tankPick == nil then
+				tankPick = e.k
+			end
+		elseif cls == "fighter" or cls == "ranged" then
+			dmgPool[#dmgPool + 1] = e.k
+		else
+			otherPool[#otherPool + 1] = e.k
+		end
+	end
+	if tankPick ~= nil then
+		out[#out + 1] = tankPick
+	end
+	for _, k in ipairs(dmgPool) do
+		if #out >= maxN then
+			break
+		end
 		out[#out + 1] = k
 	end
-	for _, k in ipairs(others) do
+	for _, k in ipairs(otherPool) do
+		if #out >= maxN then
+			break
+		end
 		out[#out + 1] = k
 	end
 	return out, scored
@@ -5042,8 +5280,543 @@ end
 			end
 		end
 	end
+	-- ===== AUTO RAID ELEMENTAL (worker) =====
+	local elemState = {
+		running = false,
+		runId = 0,
+		busy = false,
+		fighting = false,
+		teamSwapped = false,
+		session = false,
+		pausedSmart = false,
+		wake = false,
+		status = "IDLE",
+		boss = nil,
+		day = nil,
+		failCount = {},
+		lastDay = nil,
+		origTeam = nil,
+	}
 
-local lastMaint = 0
+		local function elemLog(msg)
+		p5log("ElemRush: " .. tostring(msg))
+		if env._refreshElemRow then
+			pcall(env._refreshElemRow)
+		end
+	end
+
+	local function elemResumeSmart(reason)
+		if elemState.pausedSmart ~= true then
+			return
+		end
+		elemState.pausedSmart = false
+		local already = false
+		if type(env._isSmartPlayRunning) == "function" then
+			local okQ, r = pcall(env._isSmartPlayRunning)
+			if okQ and r == true then
+				already = true
+			end
+		end
+		if already then
+			elemLog("resume smart (" .. tostring(reason) .. ") -> SmartPlay already running")
+			return
+		end
+		if type(env._smartPlayStart) == "function" then
+			local okR, started = pcall(env._smartPlayStart)
+			if okR and started then
+				elemLog("resume smart (" .. tostring(reason) .. ") -> resumed SmartPlay")
+			else
+				elemLog("resume smart failed: " .. tostring(started))
+			end
+		end
+	end
+
+	local function elemCopyList(t)
+		local out = {}
+		if type(t) == "table" then
+			for i = 1, #t do
+				local v = t[i]
+				if type(v) == "table" then
+					v = v.key or v.k or v[1]
+				end
+				if type(v) == "string" and v ~= "" then
+					out[#out + 1] = v
+				end
+			end
+		end
+		return out
+	end
+
+	local function elemCurrentTeam(data)
+		local t = elemCopyList(data and data.team)
+		if #t == 0 and type(data) == "table" and type(data.teams) == "table" then
+			local slot = tonumber(data.teamSlot) or 1
+			t = elemCopyList(data.teams[slot])
+		end
+		return t
+	end
+
+	local function elemUnitElement(Elems, DefsM, key)
+		local el = nil
+		if Elems ~= nil and type(Elems.Of) == "function" then
+			local okE, v = pcall(Elems.Of, key)
+			if okE and type(v) == "string" and v ~= "" then
+				el = v
+			end
+		end
+		if el == nil then
+			local def = DefsM and DefsM.Chars and DefsM.Chars[key]
+			if type(def) == "table" then
+				el = def.el or def.element
+			end
+		end
+		return el and string.lower(tostring(el)) or ""
+	end
+
+	local function elemUnitPower(data, key)
+		local MetaM = Meta or loadMod("Meta")
+		if MetaM ~= nil and type(MetaM.FighterStats) == "function" then
+			local okS, st = pcall(MetaM.FighterStats, data, key)
+			if okS and type(st) == "table" and type(MetaM.Power) == "function" then
+				local okP, pw = pcall(MetaM.Power, st)
+				if okP and tonumber(pw) ~= nil then
+					return tonumber(pw)
+				end
+			end
+		end
+		return basePower(data, key)
+	end
+
+	local function elemPickTeam(data, Elems, DefsM, weak, count)
+		local picked = {}
+		local scored = {}
+		for _, k in ipairs(ownedKeys(data)) do
+			if elemUnitElement(Elems, DefsM, k) == weak then
+				scored[#scored + 1] = { k = k, p = elemUnitPower(data, k) }
+			end
+		end
+		table.sort(scored, function(a, b)
+			if math.abs(a.p - b.p) > 1e-9 then
+				return a.p > b.p
+			end
+			return tostring(a.k) < tostring(b.k)
+		end)
+		for i = 1, math.min(count, #scored) do
+			picked[i] = scored[i].k
+		end
+		return picked, #scored
+	end
+
+	local function elemWinsLeft(ER, data, bossKey)
+		local okW, v = pcall(function()
+			return ER.WinsLeft(data, bossKey, data.day)
+		end)
+		if okW and tonumber(v) ~= nil then
+			return tonumber(v)
+		end
+		local wins = 0
+		if type(data.erushWins) == "table" then
+			local cell = data.erushWins[bossKey]
+			if type(cell) == "number" then
+				wins = cell
+			elseif type(cell) == "table" then
+				wins = tonumber(cell.w or cell.wins or cell.n) or 0
+			end
+		end
+		if data.erushDay ~= nil and data.day ~= nil and data.erushDay ~= data.day then
+			wins = 0
+		end
+		local daily = tonumber(ER and ER.DailyWins) or 3
+		return math.max(0, daily - wins)
+	end
+
+	local function elemSlotOf(ER, data, bossKey)
+		local slot = nil
+		if ER ~= nil and type(ER.SlotOf) == "function" then
+			local okS, v = pcall(ER.SlotOf, data, bossKey)
+			if okS then
+				slot = tonumber(v)
+			end
+		end
+		if slot == nil and type(data.erTeams) == "table" then
+			slot = tonumber(data.erTeams[bossKey])
+		end
+		return slot
+	end
+
+	local function elemLoop(myId)
+		local ElemRemote = nil
+		local function getElemRemote()
+			if ElemRemote then
+				return ElemRemote
+			end
+			pcall(function()
+				ElemRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Elem", 5)
+			end)
+			return ElemRemote
+		end
+		while elemState.running and elemState.runId == myId do
+			local remote = getElemRemote()
+			local data = getData()
+			if not remote then
+				if elemState.status ~= "NO REMOTE" then
+					elemLog("Elem remote not found")
+				end
+				elemState.status = "NO REMOTE"
+				elemState.busy = false
+				elemState.fighting = false
+				elemResumeSmart("no remote")
+			elseif data == nil then
+				elemState.status = "WAIT DATA"
+			else
+				local ER = loadMod("ElemRush")
+				local Elems = loadMod("Elements")
+				local DefsM = Defs or loadMod("Defs")
+				if type(ER) ~= "table" or type(ER.List) ~= "table" then
+					if elemState.status ~= "NO MODULE" then
+						elemLog("ElemRush module not available (" .. tostring(loadErr) .. ")")
+					end
+					elemState.status = "NO MODULE"
+					elemState.busy = false
+					elemState.fighting = false
+					elemResumeSmart("no module")
+				else
+					local day = data.day
+					if elemState.lastDay ~= nil and day ~= nil and elemState.lastDay ~= day then
+						elemState.failCount = {}
+						elemLog("new day " .. tostring(day))
+					end
+					elemState.lastDay = day
+					local teamSize = tonumber(DefsM and DefsM.TeamSize) or 4
+					local targetBoss, targetWeak, targetWins, targetTeam, targetOwnedN = nil, nil, 0, nil, 0
+					local anyWins = false
+					local emptyReason = nil
+					for _, key in ipairs(ER.List) do
+						local wl = elemWinsLeft(ER, data, key)
+						if wl > 0 then
+							anyWins = true
+							local boss = ER.Bosses and ER.Bosses[key]
+							if type(boss) == "table" then
+								local weak = string.lower(tostring(boss.weak or ""))
+								local fc = tonumber(elemState.failCount[key]) or 0
+								if weak ~= "" and fc < 2 then
+									local team, ownedN = elemPickTeam(data, Elems, DefsM, weak, teamSize)
+									if #team >= teamSize then
+										targetBoss = key
+										targetWeak = weak
+										targetWins = wl
+										targetTeam = team
+										targetOwnedN = ownedN
+										break
+									else
+										emptyReason = tostring(key) .. " needs " .. weak .. " (" .. tostring(ownedN) .. "/" .. tostring(teamSize) .. ")"
+									end
+								end
+							end
+						end
+					end
+					if targetBoss == nil then
+						local st = "WAIT (done today)"
+						if anyWins then
+							if emptyReason ~= nil then
+								st = "NO TEAM " .. tostring(emptyReason)
+							else
+								st = "WAIT (skipped)"
+							end
+						end
+						if elemState.status ~= st then
+							if anyWins then
+								elemLog("no available boss (" .. tostring(emptyReason or "all skipped after loses") .. ") -> WAIT (stay ON)")
+							else
+								elemLog("no wins left today -> WAIT (stay ON)")
+							end
+						end
+						elemState.status = st
+						elemState.busy = false
+						elemState.fighting = false
+						elemState.session = false
+						elemResumeSmart("idle")
+						if env._refreshElemRow then
+							pcall(env._refreshElemRow)
+						end
+						local gap = tonumber(CONFIG.elemRushIdleDelay) or 30
+						if gap < 5 then
+							gap = 5
+						end
+						local w = 0
+						while elemState.running and elemState.runId == myId and w < gap and elemState.wake ~= true do
+							task.wait(0.5)
+							w = w + 0.5
+						end
+						elemState.wake = false
+					else
+						elemState.busy = true
+						elemState.session = true
+						if elemState.pausedSmart ~= true and type(env._isSmartPlayRunning) == "function" then
+							local okR, runningSP = pcall(env._isSmartPlayRunning)
+							if okR and runningSP == true and type(env._smartPlayStop) == "function" then
+								local okP, paused = pcall(env._smartPlayStop)
+								if okP and paused == true then
+									elemState.pausedSmart = true
+									elemLog("paused SmartPlay for elemental")
+									task.wait(1.5)
+								end
+							end
+						end
+						data = getData() or data
+						local orig = elemCurrentTeam(data)
+						local seq0 = 0
+						if type(env._elemLastEnd) == "table" then
+							seq0 = tonumber(env._elemLastEnd.seq) or 0
+						end
+						local winsBefore = elemWinsLeft(ER, data, targetBoss)
+						local activeSlot = tonumber(data.teamSlot) or 1
+						local curSlot = elemSlotOf(ER, data, targetBoss)
+						if curSlot ~= nil and curSlot ~= activeSlot then
+							local okSlot, resSlot = pcall(function()
+								return remote:InvokeServer("slot", targetBoss, activeSlot)
+							end)
+							elemLog("slot " .. tostring(targetBoss) .. " " .. tostring(curSlot) .. " -> " .. tostring(activeSlot) .. " (" .. tostring(okSlot and type(resSlot) == "table" and tostring(resSlot.ok) or tostring(resSlot)) .. ")")
+							task.wait(0.6)
+							data = getData() or data
+						end
+						local curTeam = elemCurrentTeam(data)
+						local swapped = false
+						if not sameTeam(curTeam, targetTeam) then
+							local okT, errT = fire("SetTeam", targetTeam)
+							if okT then
+								swapped = true
+								elemState.teamSwapped = true
+								elemState.origTeam = orig
+								local parts = {}
+								for i = 1, #targetTeam do
+									parts[i] = tostring(targetTeam[i])
+								end
+								elemLog("eq unit " .. targetWeak .. " for " .. tostring(targetBoss) .. " (" .. tostring(targetWins) .. " wins left, owned " .. tostring(targetOwnedN) .. "): " .. table.concat(parts, ", "))
+								task.wait(1.0)
+								data = getData() or data
+							else
+								elemLog("SetTeam failed: " .. tostring(errT))
+							end
+						else
+							elemLog("eq unit " .. targetWeak .. " for " .. tostring(targetBoss) .. ": team already set")
+						end
+						local teamOk = true
+						if type(ER.TeamOk) == "function" and type(ER.TeamOf) == "function" then
+							local okC, okT2 = pcall(function()
+								return ER.TeamOk(data, targetBoss, Elems, ER.TeamOf(data, targetBoss))
+							end)
+							if okC and okT2 == false then
+								teamOk = false
+							end
+						end
+						if CONFIG.elemAutoBattle ~= false and type(getSettingRemote) == "function" then
+							local setRem = getSettingRemote()
+							if setRem then
+								local okAuto, errAuto = pcall(function()
+									setRem:FireServer("auto", true)
+								end)
+								if okAuto then
+									elemState.autoSent = true
+									task.wait(0.3)
+								else
+									elemLog("Setting auto failed: " .. tostring(errAuto))
+								end
+							end
+						end
+						local startInfo = nil
+						if teamOk then
+							local okS, resS = pcall(function()
+								return remote:InvokeServer("start", targetBoss)
+							end)
+							if okS and type(resS) == "table" and resS.ok == true then
+								startInfo = true
+							else
+								local msg = okS and tostring(type(resS) == "table" and (resS.msg or resS.out or resS.err or "not ok") or resS) or tostring(resS)
+								elemLog("start " .. tostring(targetBoss) .. " -> " .. msg)
+							end
+						else
+							elemLog("TeamOk still false after eq unit for " .. tostring(targetBoss))
+						end
+						if startInfo == true then
+							local tname = targetBoss
+							if type(ER.Bosses) == "table" and type(ER.Bosses[targetBoss]) == "table" and ER.Bosses[targetBoss].name ~= nil then
+								tname = tostring(ER.Bosses[targetBoss].name) .. " (" .. tostring(targetBoss) .. ")"
+							end
+							elemState.fighting = true
+							elemState.boss = targetBoss
+							elemState.status = "FIGHT " .. tname .. " " .. targetWeak
+							elemLog("start ok -> fight " .. tname .. " weak=" .. targetWeak .. " wins left " .. tostring(targetWins))
+							if env._refreshElemRow then
+								pcall(env._refreshElemRow)
+							end
+							local timeout = tonumber(CONFIG.elemRushFightTimeout) or 240
+							if timeout < 30 then
+								timeout = 30
+							end
+							local t0 = os.clock()
+							local endWin, endResult = nil, nil
+							while elemState.running and elemState.runId == myId and (os.clock() - t0) < timeout do
+								local st = env._elemLastEnd
+								if type(st) == "table" and (tonumber(st.seq) or 0) > seq0 then
+									endWin = st.win == true
+									endResult = tostring(st.result or (endWin and "win" or "lose"))
+									break
+								end
+								local d2 = getData()
+								if d2 ~= nil then
+									local wl2 = elemWinsLeft(ER, d2, targetBoss)
+									if wl2 < winsBefore then
+										endWin = true
+										endResult = "win"
+										break
+									end
+								end
+								-- keep row status with elapsed timer
+								elemState.status = "FIGHT " .. tname .. " " .. targetWeak .. " " .. tostring(math.floor(os.clock() - t0)) .. "s"
+								task.wait(0.5)
+							end
+							elemState.fighting = false
+							elemState.boss = nil
+							if endWin == true then
+								elemState.failCount[targetBoss] = 0
+								elemLog("WIN " .. tostring(targetBoss) .. " (" .. tostring(endResult) .. ")")
+								elemState.status = "WIN " .. tostring(targetBoss)
+							elseif endWin == false then
+								elemState.failCount[targetBoss] = (tonumber(elemState.failCount[targetBoss]) or 0) + 1
+								elemLog("LOSE " .. tostring(targetBoss) .. " (" .. tostring(endResult) .. ") fail " .. tostring(elemState.failCount[targetBoss]) .. "/2")
+								elemState.status = "LOSE " .. tostring(targetBoss)
+							else
+								elemState.failCount[targetBoss] = (tonumber(elemState.failCount[targetBoss]) or 0) + 1
+								elemLog("TIMEOUT waiting result " .. tostring(targetBoss) .. " (" .. tostring(timeout) .. "s)")
+								pcall(function()
+									remote:InvokeServer("leave")
+								end)
+								elemState.status = "TIMEOUT " .. tostring(targetBoss)
+							end
+						else
+							elemState.failCount[targetBoss] = (tonumber(elemState.failCount[targetBoss]) or 0) + 1
+						end
+						-- restore original team right after the fight (only equip during elemental)
+						if swapped then
+							local d3 = getData()
+							local nowTeam = elemCurrentTeam(d3 or data)
+							if #orig > 0 and not sameTeam(nowTeam, orig) then
+								local okB, errB = fire("SetTeam", orig)
+								if okB then
+									elemLog("restore team after elemental: " .. table.concat(orig, ", "))
+								else
+									elemLog("restore team failed: " .. tostring(errB))
+								end
+								task.wait(0.8)
+							end
+							elemState.teamSwapped = false
+							elemState.origTeam = nil
+						end
+						elemState.busy = false
+						if env._refreshElemRow then
+							pcall(env._refreshElemRow)
+						end
+						task.wait(1.0)
+					end
+				end
+			end
+			if not (elemState.running and elemState.runId == myId) then
+				break
+			end
+			if elemState.busy ~= true then
+				-- idle wait handled above; if in other failure branches wait a bit
+			end
+		end
+		elemState.fighting = false
+		elemState.busy = false
+		if env._refreshElemRow then
+			pcall(env._refreshElemRow)
+		end
+		elemLog("loop stopped (" .. tostring(elemState.status) .. ")")
+		elemResumeSmart("stopped")
+	end
+
+	local function startElemRush()
+		if elemState.running then
+			elemState.wake = true
+			return
+		end
+		elemState.running = true
+		elemState.runId = elemState.runId + 1
+		elemState.busy = false
+		elemState.fighting = false
+		elemState.teamSwapped = false
+		elemState.session = false
+		elemState.pausedSmart = false
+		elemState.out = nil
+		elemState.origTeam = nil
+		elemState.status = "CHECK"
+		elemState.failCount = {}
+		elemState.lastDay = nil
+		local myId = elemState.runId
+		elemLog("ON (stay ON)")
+		if env._refreshElemRow then
+			pcall(env._refreshElemRow)
+		end
+		task.spawn(function()
+			elemLoop(myId)
+		end)
+	end
+
+	local function stopElemRush()
+		if not elemState.running then
+			return
+		end
+		elemState.running = false
+		elemState.wake = true
+		if elemState.teamSwapped == true and type(elemState.origTeam) == "table" and #elemState.origTeam > 0 then
+			local okB, errB = fire("SetTeam", elemState.origTeam)
+			if okB then
+				elemLog("restore team on stop: " .. table.concat(elemState.origTeam, ", "))
+			else
+				elemLog("restore team on stop failed: " .. tostring(errB))
+			end
+			elemState.teamSwapped = false
+			elemState.origTeam = nil
+		end
+		elemState.fighting = false
+		elemState.busy = false
+		elemState.session = false
+		elemState.status = "OFF"
+		elemLog("stopped")
+		elemResumeSmart("stopped")
+	end
+
+	env._startElemRush = startElemRush
+	env._stopElemRush = stopElemRush
+	env._isElemRushRunning = function()
+		return elemState.running == true
+	end
+	env._elemRushStatus = function()
+		return elemState.status
+	end
+	env._isElemRushFighting = function()
+		return elemState.running == true and (elemState.fighting == true or elemState.session == true)
+	end
+	env._elemRushHoldSmartPlay = function()
+		if elemState.running == true and (elemState.fighting == true or elemState.session == true) then
+			elemState.pausedSmart = true
+			elemState.wake = true
+			return true
+		end
+		return false
+	end
+	if CONFIG.autoElemRush == true then
+		task.spawn(function()
+			task.wait(3)
+			if CONFIG.autoElemRush == true and elemState.running ~= true then
+				startElemRush()
+			end
+		end)
+	end
+
+	local lastMaint = 0
 local lastCrest = 0
 local lastSpeedFire = 0
 local speedLogged = false
@@ -5244,7 +6017,10 @@ local readyLogged = false
 		local data = getData()
 		if data ~= nil then
 			local anyMaint = p5state.team or p5state.gear or p5state.upgrade or p5state.level or p5state.awaken
-			if p5state.force == true or (anyMaint and (now - lastMaint) >= (tonumber(CONFIG.bot5Interval) or 30)) then
+			elemState.busy = (elemState.running == true and (elemState.fighting == true or elemState.session == true or elemState.teamSwapped == true))
+			if elemState.busy == true then
+				-- elemental rush owns the active team right now; skip maintenance/crest
+			elseif p5state.force == true or (anyMaint and (now - lastMaint) >= (tonumber(CONFIG.bot5Interval) or 30)) then
 				p5state.force = false
 				lastMaint = now
 				local ok, err = pcall(maintenance, data)
@@ -5252,7 +6028,7 @@ local readyLogged = false
 					p5log("Maintenance error: " .. tostring(err))
 				end
 			end
-			if p5state.crest == true and (now - lastCrest) >= (tonumber(CONFIG.crestRollDelay) or 1.5) then
+			if elemState.busy ~= true and p5state.crest == true and (now - lastCrest) >= (tonumber(CONFIG.crestRollDelay) or 1.5) then
 				lastCrest = now
 				local ok, err = pcall(doCrestRoll, data)
 				if not ok then
