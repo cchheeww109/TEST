@@ -49,7 +49,7 @@ local CONFIG = {
 	raidDelay = 5, -- วินาที
 
 	-- DATA FEED (ดึงข้อมูลผู้เล่นจาก server ผ่าน Client.PlayerData)
-	dataFeed = true, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
+	dataFeed = false, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
 	dataFeedInterval = 5, -- วินาทีระหว่างการดึงข้อมูล
 
 	-- DATA FREEZE (client-side local lock only; server keeps real value, resets on rejoin)
