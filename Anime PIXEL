@@ -5183,6 +5183,7 @@ end
 	end
 
 	local crestIndex = 0
+	local crestWaitLog = nil
 	local function crestRarityOf(id)
 		if Crests ~= nil and type(Crests.Defs) == "table" then
 			local d = Crests.Defs[id]
@@ -5220,6 +5221,15 @@ end
 		p5log("Crest " .. tostring(key) .. " " .. pick .. " new=" .. tostring(newId) .. "(r" .. tostring(newR) .. ") old=" .. tostring(oldId) .. "(r" .. tostring(oldR) .. ")" .. (ok and "" or (" -> " .. fmt(rr, rerr))))
 		return ok
 	end
+	local function crestNeeds(key, data, rarity)
+		local worn = crestWornId(data, key)
+		if worn == nil then
+			return true, 0, nil
+		end
+		local r = crestRarityOf(worn)
+		return r < rarity, r, worn
+	end
+
 	local function doCrestRoll(data)
 		Crests = Crests or loadMod("Crests")
 		Defs = Defs or loadMod("Defs")
@@ -5232,51 +5242,97 @@ end
 			targets = bestBaseTeam(data, teamSize)
 		end
 		if #targets == 0 then
-			p5log("Crest stopped: no fighters")
-			p5state.crest = false
+			if crestWaitLog ~= "no fighters" then
+				crestWaitLog = "no fighters"
+				p5log("Crest: no fighters in team -> WAIT (stay ON)")
+			end
 			return
 		end
 		local pending = data.crestPending
 		if type(pending) == "table" and pending.k ~= nil and pending.c ~= nil then
 			crestResolvePending(data, pending.k, pending.c)
+			crestWaitLog = nil
+			return
+		end
+		local rarity = math.max(2, math.min(p5maxRarity, tonumber(CONFIG.crestMinRarity) or 4))
+		local need = 0
+		for i = 1, #targets do
+			local lack = crestNeeds(targets[i], data, rarity)
+			if lack then
+				need = need + 1
+			end
+		end
+		if need == 0 then
+			local tag = "done:" .. tostring(rarity)
+			if crestWaitLog ~= tag then
+				crestWaitLog = tag
+				local parts = {}
+				for i = 1, #targets do
+					local k = targets[i]
+					local worn = crestWornId(data, k)
+					parts[#parts + 1] = tostring(k) .. "=" .. tostring(worn or "NONE") .. "(r" .. tostring(worn and crestRarityOf(worn) or 0) .. ")"
+				end
+				p5log("Crest: team ok >= r" .. tostring(rarity) .. " (" .. table.concat(parts, ", ") .. ") -> WAIT (stay ON)")
+			end
 			return
 		end
 		local tokens = tonumber(data.crestTokens) or 0
 		local cost = tonumber(Crests and Crests.RollCost) or 1
 		if tokens < cost then
-			p5log("Crest stopped: no tokens")
-			p5state.crest = false
+			if crestWaitLog ~= "wait tokens" then
+				crestWaitLog = "wait tokens"
+				p5log("Crest: " .. tostring(need) .. " unit(s) need crest >= r" .. tostring(rarity) .. " but tokens " .. tostring(tokens) .. "/" .. tostring(cost) .. " -> WAIT (stay ON)")
+			end
 			return
 		end
+		crestWaitLog = nil
 		crestIndex = (crestIndex % #targets) + 1
-		local key = targets[crestIndex]
-		local rarity = math.max(2, math.min(p5maxRarity, tonumber(CONFIG.crestMinRarity) or 4))
-		local r, err = call("Crest", "auto", { key, rarity })
+		local pickKey, pickR, pickWorn = nil, nil, nil
+		for off = 0, #targets - 1 do
+			local idx = ((crestIndex - 1 + off) % #targets) + 1
+			local key = targets[idx]
+			local lack, curR, worn = crestNeeds(key, data, rarity)
+			if lack then
+				pickKey, pickR, pickWorn = key, curR, worn
+				crestIndex = idx
+				break
+			end
+		end
+		if pickKey == nil then
+			return
+		end
+		local nowText = pickWorn and (tostring(pickWorn) .. "(r" .. tostring(pickR) .. ")") or "NONE"
+		p5log("Crest roll: " .. tostring(pickKey) .. " now=" .. nowText .. " -> target r>=" .. tostring(rarity))
+		local r, err = call("Crest", "auto", { pickKey, rarity })
 		if err ~= nil or type(r) ~= "table" or not r.ok then
-			p5log("Crest " .. tostring(key) .. " -> " .. fmt(r, err))
-			p5state.crest = false
+			if crestWaitLog ~= "error" then
+				crestWaitLog = "error"
+				p5log("Crest " .. tostring(pickKey) .. " -> " .. fmt(r, err) .. " -> retry (stay ON)")
+			end
 			return
 		end
 		local res = r.res
 		if type(res) == "table" then
 			if res.hit then
-				p5log("Crest hit: " .. tostring(key) .. " rarity>=" .. tostring(rarity) .. " id=" .. tostring(res.crest))
+				p5log("Crest hit: " .. tostring(pickKey) .. " rarity>=" .. tostring(rarity) .. " id=" .. tostring(res.crest))
 				if res.pending then
-					local oldId = res.old or crestWornId(data, key)
+					local oldId = res.old or pickWorn
 					local newR = crestRarityOf(res.crest)
 					local oldR = oldId and crestRarityOf(oldId) or 0
 					if oldId == nil or newR > oldR then
-						crestResolvePending(data, key, res.crest)
+						crestResolvePending(data, pickKey, res.crest)
 					else
 						local rr, rerr = call("Crest", "keep")
-						p5log("Crest keep " .. tostring(key) .. " old=" .. tostring(oldId) .. "(r" .. tostring(oldR) .. ") new=" .. tostring(res.crest) .. "(r" .. tostring(newR) .. ")" .. (rerr == nil and type(rr) == "table" and rr.ok and "" or (" -> " .. fmt(rr, rerr))))
+						p5log("Crest keep " .. tostring(pickKey) .. " old=" .. tostring(oldId) .. "(r" .. tostring(oldR) .. ") new=" .. tostring(res.crest) .. "(r" .. tostring(newR) .. ")" .. (rerr == nil and type(rr) == "table" and rr.ok and "" or (" -> " .. fmt(rr, rerr))))
 					end
 				else
-					p5log("Crest equipped on " .. tostring(key))
+					p5log("Crest equipped on " .. tostring(pickKey))
 				end
 			elseif res.out ~= nil then
-				p5log("Crest stopped: " .. tostring(res.out))
-				p5state.crest = false
+				if crestWaitLog ~= "out:" .. tostring(res.out) then
+					crestWaitLog = "out:" .. tostring(res.out)
+					p5log("Crest: " .. tostring(pickKey) .. " -> " .. tostring(res.out) .. " -> WAIT (stay ON)")
+				end
 			end
 		end
 	end
@@ -5536,6 +5592,8 @@ end
 						elemState.fighting = false
 						elemState.session = false
 						elemResumeSmart("idle")
+						elemState.sessionTeam = nil
+						elemState.origTeam = nil
 						if env._refreshElemRow then
 							pcall(env._refreshElemRow)
 						end
@@ -5565,6 +5623,9 @@ end
 						end
 						data = getData() or data
 						local orig = elemCurrentTeam(data)
+						if elemState.sessionTeam == nil and #orig > 0 then
+							elemState.sessionTeam = orig
+						end
 						local seq0 = 0
 						if type(env._elemLastEnd) == "table" then
 							seq0 = tonumber(env._elemLastEnd.seq) or 0
@@ -5624,19 +5685,18 @@ end
 								end
 							end
 						end
+						if teamOk == false then
+							elemLog("TeamOk false (stale data?) -> try start anyway")
+						end
 						local startInfo = nil
-						if teamOk then
-							local okS, resS = pcall(function()
-								return remote:InvokeServer("start", targetBoss)
-							end)
-							if okS and type(resS) == "table" and resS.ok == true then
-								startInfo = true
-							else
-								local msg = okS and tostring(type(resS) == "table" and (resS.msg or resS.out or resS.err or "not ok") or resS) or tostring(resS)
-								elemLog("start " .. tostring(targetBoss) .. " -> " .. msg)
-							end
+						local okS, resS = pcall(function()
+							return remote:InvokeServer("start", targetBoss)
+						end)
+						if okS and type(resS) == "table" and resS.ok == true then
+							startInfo = true
 						else
-							elemLog("TeamOk still false after eq unit for " .. tostring(targetBoss))
+							local msg = okS and tostring(type(resS) == "table" and (resS.msg or resS.out or resS.err or "not ok") or resS) or tostring(resS)
+							elemLog("start " .. tostring(targetBoss) .. " -> " .. msg)
 						end
 						if startInfo == true then
 							local tname = targetBoss
@@ -5699,16 +5759,15 @@ end
 						end
 						-- restore original team right after the fight (only equip during elemental)
 						if swapped then
-							local d3 = getData()
-							local nowTeam = elemCurrentTeam(d3 or data)
-							if #orig > 0 and not sameTeam(nowTeam, orig) then
-								local okB, errB = fire("SetTeam", orig)
+							local base = elemState.sessionTeam or orig
+							if #base > 0 then
+								local okB, errB = fire("SetTeam", base)
 								if okB then
-									elemLog("restore team after elemental: " .. table.concat(orig, ", "))
+									elemLog("restore team after elemental: " .. table.concat(base, ", "))
 								else
 									elemLog("restore team failed: " .. tostring(errB))
 								end
-								task.wait(0.8)
+								task.wait(1.0)
 							end
 							elemState.teamSwapped = false
 							elemState.origTeam = nil
@@ -5751,6 +5810,7 @@ end
 		elemState.pausedSmart = false
 		elemState.out = nil
 		elemState.origTeam = nil
+		elemState.sessionTeam = nil
 		elemState.status = "CHECK"
 		elemState.failCount = {}
 		elemState.lastDay = nil
@@ -5770,16 +5830,18 @@ end
 		end
 		elemState.running = false
 		elemState.wake = true
-		if elemState.teamSwapped == true and type(elemState.origTeam) == "table" and #elemState.origTeam > 0 then
-			local okB, errB = fire("SetTeam", elemState.origTeam)
+		local stopTeam = elemState.sessionTeam or elemState.origTeam
+		if type(stopTeam) == "table" and #stopTeam > 0 then
+			local okB, errB = fire("SetTeam", stopTeam)
 			if okB then
-				elemLog("restore team on stop: " .. table.concat(elemState.origTeam, ", "))
+				elemLog("restore team on stop: " .. table.concat(stopTeam, ", "))
 			else
 				elemLog("restore team on stop failed: " .. tostring(errB))
 			end
-			elemState.teamSwapped = false
-			elemState.origTeam = nil
 		end
+		elemState.teamSwapped = false
+		elemState.origTeam = nil
+		elemState.sessionTeam = nil
 		elemState.fighting = false
 		elemState.busy = false
 		elemState.session = false
