@@ -1,8 +1,98 @@
+-- ============================================================
+--  CONFIG  |  ตั้งค่าเปิด/ปิดฟังก์ชันทั้งหมด (true = เปิด, false = ปิด)
+-- ============================================================
+local CONFIG = {
+	-- Gamepass
+	unlockPasses = true,
+
+	-- SUMMON (Setting remote: opt)
+	skipSummon = true,
+	hideSummon = true,
+
+	-- SUMMON (Roll remote)
+	autoSummon = false, -- true = เริ่ม AUTO SUMMON ทันทีตอนโหลด
+	summonBanner = "featured", -- ตู้ที่จะสุ่มตอนเริ่ม: "featured" = ตามตู้ที่เกมเปิดอยู่ หรือใส่ชื่อตู้ เช่น "sorcerer", "queenshounds"
+	summonAmount = 50, -- จำนวนที่สุ่มต่อครั้ง
+	summonDelay = 0, -- วินาทีระหว่างแต่ละรอบของ AUTO (0 = ไม่หน่วง)
+	summonMode = "normal", -- โหมดสุ่ม (ปกติใช้ "normal")
+	smartPityTarget = 4000, -- smart summon: roll FEATURED until pity.mythic reaches this, then switch to queen banner
+	smartQueueBanner = "queenshounds", -- event banner featuring contractqueen (queen's hounds)
+	eventBanners = { "queenshounds" }, -- ตู้ Event ที่จะให้เลือก (ส่งทาง arg2) — ใส่ชื่อตู้ event ที่ยังเปิดอยู่
+
+	-- AUTO SMART PLAY (RAID tab main orchestrator)
+	smartPlay = true, -- true = เริ่ม AUTO SMART PLAY ทันทีตอนโหลด
+	smartPlayMaxLevel = 25, -- เลเวลที่ต้องไปถึงด้วย Auto Story ก่อนสลับไป Auto Raid
+	smartPlaySummonBanner = "overseer", -- ตู้ธรรมดาที่ใช้สุ่มตอนไม่มี unit
+	smartPlaySummonAmount = 10, -- จำนวนที่สุ่มต่อครั้ง (x10)
+	smartPlayMinGems = 1000, -- เพชรขั้นต่ำก่อน summon x10 (น้อยกว่านี้ = รอเพชร)
+	smartPlayInterval = 3, -- วินาทีระหว่างการตัดสินใจแต่ละรอบ
+
+	-- AUTO CODE
+	autoCode = true,
+	codeList = {
+		"310KCCU",
+		"200KCCU",
+		"150KCCU",
+		"100KCCU",
+		"50KCCU",
+		"40KCCU",
+	},
+
+	-- AUTO CLAIM
+	autoClaim = true,
+	claimDelay = 5, -- วินาที
+
+	-- AUTO RAID
+	autoRaid = true,
+	raidBoss = "raid_gun", -- "raid_gun" / "rb_golem" / "rb_twin"
+	raidLevel = 1, -- 1 ถึง 3
+	raidDelay = 5, -- วินาที
+
+	-- DATA FEED (ดึงข้อมูลผู้เล่นจาก server ผ่าน Client.PlayerData)
+	dataFeed = true, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
+	dataFeedInterval = 5, -- วินาทีระหว่างการดึงข้อมูล
+
+	-- DATA FREEZE (client-side local lock only; server keeps real value, resets on rejoin)
+	dataFreeze = false,
+	freezeGemsValue = 0,
+
+	-- SMART SUMMON STOP
+	stopWhenOwned = "", -- fighter key to stop auto summon when owned ("" = off)
+	stopAtPity = 0, -- >0 = stop when pity.mythic reaches this value (0 = off)
+
+	-- AUTO SETTINGS PRESET
+	autoSettingsPreset = true,
+
+	-- AUTO RESYNC
+	autoResync = false,
+	autoResyncInterval = 60,
+
+	-- ===== PATCH5: AUTO TEAM / GEAR / LEVEL / AWAKEN / CREST =====
+	autoTeamBase = true, -- set team from base stats (ignores current gear/level)
+	autoGearTeam = true, -- equip best gear to equipped team only
+	autoUpgradeWornGear = true, -- upgrade gear worn by equipped team only
+	autoLevelTeam = true, -- use XP scrolls on equipped team only
+	autoAwakenTeam = true, -- awaken equipped team only (after level cap)
+	autoCrestTeam = true, -- auto crest roll for equipped team only
+	crestMinRarity = 4, -- roll until this rarity or better (2..6)
+	bot5Interval = 30, -- seconds between maintenance cycles
+	gearEquipDelay = 0.6,
+	gearSlots = 2, -- server allows only slots 1..N (Bad slot beyond)
+	gearUpgradeMaxLevel = 10, -- stop upgrading a piece at this +level
+	gearUpgradeBatch = 5, -- max upgrades per piece per cycle
+	upgradeDelay = 0.8,
+	levelBatch = 25, -- max scrolls per fighter per cycle
+	levelDelay = 0.25,
+	awakenDelay = 2.0,
+	crestRollDelay = 1.5,
+}
+
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
 local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
 
 local env = (getgenv and getgenv()) or _G
 env._UnlockedPasses = env._UnlockedPasses or {}
@@ -76,6 +166,8 @@ if hookfunction and not env._OrigUserOwnsGP then
 	end)
 end
 
+local UI, beginCard, body, closeBtn, currentPage, endCard, host, logEvent, main, minBtn, p5log, pages, refreshAll, resetAllBtn, styleLabel, stylePill, styleRow, titleBar, toggleBtn, unlockAllBtn
+do
 local targetParent = CoreGui
 pcall(function()
 	if not gethui then
@@ -101,12 +193,37 @@ if not parentOk then
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
--- ปุ่มวงกลมเล็กๆ สำหรับเปิด/ปิดเมนู (ลากย้ายได้)
-local toggleBtn = Instance.new("TextButton")
+-- ============================================================
+--  THEME  (Mystrix Hub inspired: dark maroon + sidebar + cards)
+-- ============================================================
+UI = {
+	bg = Color3.fromRGB(15, 10, 13),
+	sidebar = Color3.fromRGB(20, 14, 18),
+	card = Color3.fromRGB(27, 20, 24),
+	cardStroke = Color3.fromRGB(66, 47, 56),
+	row = Color3.fromRGB(22, 15, 19),
+	rowStroke = Color3.fromRGB(52, 38, 46),
+	input = Color3.fromRGB(34, 24, 30),
+	inputBg = Color3.fromRGB(19, 13, 16),
+	accent = Color3.fromRGB(206, 74, 106),
+	accentSoft = Color3.fromRGB(64, 34, 45),
+	accentStroke = Color3.fromRGB(240, 138, 164),
+	select = Color3.fromRGB(86, 48, 63),
+	text = Color3.fromRGB(240, 230, 234),
+	muted = Color3.fromRGB(154, 132, 143),
+	value = Color3.fromRGB(236, 168, 188),
+	green = Color3.fromRGB(50, 168, 114),
+	off = Color3.fromRGB(92, 72, 82),
+	danger = Color3.fromRGB(190, 56, 72),
+	title = Color3.fromRGB(255, 150, 175),
+}
+
+-- ปุ่มวงกลมลอยสำหรับเปิด/ปิดเมนู (ลากย้ายได้)
+toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "ToggleCircle"
-toggleBtn.Size = UDim2.fromOffset(44, 44)
-toggleBtn.Position = UDim2.new(0, 20, 0.5, -22)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 135, 85)
+toggleBtn.Size = UDim2.fromOffset(48, 48)
+toggleBtn.Position = UDim2.new(0, 20, 0.5, -24)
+toggleBtn.BackgroundColor3 = UI.accent
 toggleBtn.Text = "PASS"
 toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 toggleBtn.TextSize = 11
@@ -120,157 +237,581 @@ toggleCorner.CornerRadius = UDim.new(1, 0)
 toggleCorner.Parent = toggleBtn
 
 local toggleStroke = Instance.new("UIStroke")
-toggleStroke.Color = Color3.fromRGB(120, 220, 160)
+toggleStroke.Color = UI.title
 toggleStroke.Thickness = 1.5
+toggleStroke.Transparency = 0.15
 toggleStroke.Parent = toggleBtn
 
-local main = Instance.new("Frame")
+main = Instance.new("Frame")
 main.Name = "Main"
-main.Size = UDim2.fromOffset(270, 355)
-main.Position = UDim2.new(0.5, -135, 0.5, -177)
-main.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+main.Size = UDim2.fromOffset(640, 392)
+main.Position = UDim2.new(0.5, -320, 0.5, -172)
+main.BackgroundColor3 = UI.bg
 main.BorderSizePixel = 0
 main.Visible = true
+main.ClipsDescendants = true
 main.Parent = gui
 
+local mainGrad = Instance.new("UIGradient")
+mainGrad.Rotation = 90
+mainGrad.Color = ColorSequence.new(Color3.fromRGB(25, 17, 21), Color3.fromRGB(12, 8, 10))
+mainGrad.Parent = main
+
 local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 8)
+mainCorner.CornerRadius = UDim.new(0, 16)
 mainCorner.Parent = main
 
 local mainStroke = Instance.new("UIStroke")
-mainStroke.Color = Color3.fromRGB(60, 60, 75)
-mainStroke.Thickness = 1
+mainStroke.Color = Color3.fromRGB(110, 56, 72)
+mainStroke.Thickness = 1.5
+mainStroke.Transparency = 0.2
 mainStroke.Parent = main
 
-local titleBar = Instance.new("Frame")
-titleBar.Size = UDim2.new(1, 0, 0, 34)
-titleBar.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 44)
+titleBar.BackgroundTransparency = 1
 titleBar.BorderSizePixel = 0
 titleBar.Parent = main
 
-local titleCorner = Instance.new("UICorner")
-titleCorner.CornerRadius = UDim.new(0, 8)
-titleCorner.Parent = titleBar
+local logo = Instance.new("Frame")
+logo.Name = "Logo"
+logo.Size = UDim2.fromOffset(15, 15)
+logo.Position = UDim2.fromOffset(16, 14)
+logo.BackgroundColor3 = UI.accent
+logo.BorderSizePixel = 0
+logo.Rotation = 45
+logo.Parent = titleBar
+Instance.new("UICorner", logo).CornerRadius = UDim.new(0, 3)
+local logoStroke = Instance.new("UIStroke")
+logoStroke.Color = UI.accentStroke
+logoStroke.Thickness = 1
+logoStroke.Parent = logo
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -66, 1, 0)
-title.Position = UDim2.fromOffset(10, 0)
+title.Size = UDim2.new(1, -140, 0, 18)
+title.Position = UDim2.fromOffset(40, 7)
 title.BackgroundTransparency = 1
-title.Text = "Pass Unlocker (Client)"
-title.TextColor3 = Color3.fromRGB(235, 235, 245)
+title.Text = "PASS UNLOCKER"
+title.TextColor3 = UI.title
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = titleBar
 
-local minBtn = Instance.new("TextButton")
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(1, -140, 0, 13)
+subtitle.Position = UDim2.fromOffset(40, 24)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "AUTOMATION HUB"
+subtitle.TextColor3 = UI.muted
+subtitle.TextSize = 8
+subtitle.Font = Enum.Font.GothamMedium
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+subtitle.Parent = titleBar
+
+minBtn = Instance.new("TextButton")
 minBtn.Size = UDim2.fromOffset(24, 24)
-minBtn.Position = UDim2.new(1, -56, 0.5, -12)
-minBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+minBtn.Position = UDim2.new(1, -62, 0, 10)
+minBtn.BackgroundColor3 = UI.input
 minBtn.Text = "-"
-minBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
-minBtn.TextSize = 16
+minBtn.TextColor3 = UI.text
+minBtn.TextSize = 15
 minBtn.Font = Enum.Font.GothamBold
 minBtn.Parent = titleBar
-Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 5)
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 7)
 
-local closeBtn = Instance.new("TextButton")
+closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.fromOffset(24, 24)
-closeBtn.Position = UDim2.new(1, -28, 0.5, -12)
-closeBtn.BackgroundColor3 = Color3.fromRGB(170, 55, 65)
-closeBtn.Text = "X"
+closeBtn.Position = UDim2.new(1, -32, 0, 10)
+closeBtn.BackgroundColor3 = UI.danger
+closeBtn.Text = "x"
 closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeBtn.TextSize = 13
+closeBtn.TextSize = 12
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.Parent = titleBar
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
 
-local body = Instance.new("Frame")
-body.Size = UDim2.new(1, -16, 1, -42)
-body.Position = UDim2.fromOffset(8, 38)
+local topDivider = Instance.new("Frame")
+topDivider.Size = UDim2.new(1, 0, 0, 1)
+topDivider.Position = UDim2.fromOffset(0, 44)
+topDivider.BackgroundColor3 = UI.cardStroke
+topDivider.BackgroundTransparency = 0.4
+topDivider.BorderSizePixel = 0
+topDivider.Parent = main
+
+body = Instance.new("Frame")
+body.Name = "Body"
+body.Size = UDim2.new(1, 0, 1, -44)
+body.Position = UDim2.fromOffset(0, 44)
 body.BackgroundTransparency = 1
 body.Parent = main
 
-local btnRow = Instance.new("Frame")
-btnRow.Size = UDim2.new(1, 0, 0, 30)
-btnRow.BackgroundTransparency = 1
-btnRow.Parent = body
+local sidebar = Instance.new("Frame")
+sidebar.Name = "Sidebar"
+sidebar.Size = UDim2.new(0, 128, 1, 0)
+sidebar.Position = UDim2.fromOffset(0, 0)
+sidebar.BackgroundColor3 = UI.sidebar
+sidebar.BackgroundTransparency = 0.35
+sidebar.BorderSizePixel = 0
+sidebar.Parent = body
+local sideLayout = Instance.new("UIListLayout")
+sideLayout.Padding = UDim.new(0, 4)
+sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+sideLayout.Parent = sidebar
+local sidePad = Instance.new("UIPadding")
+sidePad.PaddingLeft = UDim.new(0, 8)
+sidePad.PaddingRight = UDim.new(0, 8)
+sidePad.PaddingTop = UDim.new(0, 8)
+sidePad.PaddingBottom = UDim.new(0, 8)
+sidePad.Parent = sidebar
 
-local unlockAllBtn = Instance.new("TextButton")
-unlockAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
-unlockAllBtn.BackgroundColor3 = Color3.fromRGB(45, 135, 85)
-unlockAllBtn.Text = "Unlock All"
-unlockAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-unlockAllBtn.TextSize = 13
-unlockAllBtn.Font = Enum.Font.GothamBold
-unlockAllBtn.Parent = btnRow
-Instance.new("UICorner", unlockAllBtn).CornerRadius = UDim.new(0, 6)
+local sideDivider = Instance.new("Frame")
+sideDivider.Size = UDim2.new(0, 1, 1, -8)
+sideDivider.Position = UDim2.fromOffset(128, 4)
+sideDivider.BackgroundColor3 = UI.cardStroke
+sideDivider.BackgroundTransparency = 0.45
+sideDivider.BorderSizePixel = 0
+sideDivider.Parent = body
 
-local resetAllBtn = Instance.new("TextButton")
-resetAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
-resetAllBtn.Position = UDim2.new(0.5, 3, 0, 0)
-resetAllBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
-resetAllBtn.Text = "Reset All"
-resetAllBtn.TextColor3 = Color3.fromRGB(235, 235, 245)
-resetAllBtn.TextSize = 13
-resetAllBtn.Font = Enum.Font.GothamBold
-resetAllBtn.Parent = btnRow
-Instance.new("UICorner", resetAllBtn).CornerRadius = UDim.new(0, 6)
+local content = Instance.new("Frame")
+content.Name = "Content"
+content.Size = UDim2.new(1, -142, 1, -10)
+content.Position = UDim2.fromOffset(136, 4)
+content.BackgroundTransparency = 1
+content.ClipsDescendants = true
+content.Parent = body
 
-local scroll = Instance.new("ScrollingFrame")
-scroll.Size = UDim2.new(1, 0, 1, -38)
-scroll.Position = UDim2.fromOffset(0, 36)
-scroll.BackgroundTransparency = 1
-scroll.BorderSizePixel = 0
-scroll.ScrollBarThickness = 4
-scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-scroll.Parent = body
-
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 6)
-listLayout.Parent = scroll
-
+-- ============================================================
+--  ROW / CONTENT HELPERS
+-- ============================================================
 local refreshers = {}
-local function refreshAll()
+function refreshAll()
 	for _, fn in ipairs(refreshers) do
 		fn()
 	end
 end
 
-for _, pass in ipairs(passList) do
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -4, 0, 34)
-	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
-	row.BorderSizePixel = 0
-	row.Parent = scroll
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+pages = {}
+local tabButtons = {}
+local tabs = {}
+currentPage = nil
+local activeTab = nil
+local showTab
+local rowHost = nil
+local logBuffer = {}
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -74, 1, 0)
-	lbl.Position = UDim2.fromOffset(10, 0)
+function host()
+	return rowHost or currentPage
+end
+
+function styleRow(row)
+	row.Size = UDim2.new(1, 0, 0, 36)
+	row.BackgroundColor3 = UI.row
+	row.BorderSizePixel = 0
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 9)
+	c.Parent = row
+	local s = Instance.new("UIStroke")
+	s.Color = UI.rowStroke
+	s.Thickness = 1
+	s.Transparency = 0.45
+	s.Parent = row
+	return row
+end
+
+function styleLabel(lbl)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = pass.name
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+	lbl.TextColor3 = UI.text
 	lbl.TextSize = 12
 	lbl.Font = Enum.Font.GothamMedium
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
-	lbl.Parent = row
+	return lbl
+end
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(56, 24)
-	btn.Position = UDim2.new(1, -62, 0.5, -12)
-	btn.TextSize = 12
+function stylePill(btn, width)
+	local w = width or 64
+	btn.Size = UDim2.fromOffset(w, 26)
+	btn.Position = UDim2.new(1, -w - 6, 0.5, -13)
+	btn.BackgroundColor3 = UI.off
+	btn.TextSize = 11
 	btn.Font = Enum.Font.GothamBold
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 7)
+	c.Parent = btn
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromRGB(255, 255, 255)
+	s.Thickness = 1
+	s.Transparency = 0.86
+	s.Parent = btn
+	return btn
+end
+
+function beginCard(titleText)
+	local card = Instance.new("Frame")
+	card.Name = "Card_" .. tostring(titleText)
+	card.Size = UDim2.new(1, -4, 0, 0)
+	card.AutomaticSize = Enum.AutomaticSize.Y
+	card.BackgroundColor3 = UI.card
+	card.BorderSizePixel = 0
+	card.Parent = currentPage
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 12)
+	cc.Parent = card
+	local cs = Instance.new("UIStroke")
+	cs.Color = UI.cardStroke
+	cs.Thickness = 1
+	cs.Transparency = 0.35
+	cs.Parent = card
+	local cl = Instance.new("UIListLayout")
+	cl.Padding = UDim.new(0, 4)
+	cl.SortOrder = Enum.SortOrder.LayoutOrder
+	cl.Parent = card
+	local cp = Instance.new("UIPadding")
+	cp.PaddingLeft = UDim.new(0, 8)
+	cp.PaddingRight = UDim.new(0, 8)
+	cp.PaddingTop = UDim.new(0, 6)
+	cp.PaddingBottom = UDim.new(0, 9)
+	cp.Parent = card
+
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.LayoutOrder = 0
+	header.Size = UDim2.new(1, 0, 0, 28)
+	header.BackgroundTransparency = 1
+	header.Parent = card
+
+	local tile = Instance.new("Frame")
+	tile.Size = UDim2.fromOffset(20, 20)
+	tile.Position = UDim2.fromOffset(0, 4)
+	tile.BackgroundColor3 = UI.accentSoft
+	tile.BorderSizePixel = 0
+	tile.Parent = header
+	Instance.new("UICorner", tile).CornerRadius = UDim.new(0, 6)
+	local ts = Instance.new("UIStroke")
+	ts.Color = UI.accentStroke
+	ts.Thickness = 1
+	ts.Transparency = 0.55
+	ts.Parent = tile
+
+	local letter = Instance.new("TextLabel")
+	letter.Size = UDim2.new(1, 0, 1, 0)
+	letter.BackgroundTransparency = 1
+	letter.Text = string.sub(tostring(titleText), 1, 1)
+	letter.TextColor3 = UI.title
+	letter.TextSize = 11
+	letter.Font = Enum.Font.GothamBold
+	letter.Parent = tile
+
+	local hl = Instance.new("TextLabel")
+	hl.Size = UDim2.new(1, -56, 1, 0)
+	hl.Position = UDim2.fromOffset(28, 0)
+	hl.BackgroundTransparency = 1
+	hl.Text = tostring(titleText)
+	hl.TextColor3 = UI.title
+	hl.TextSize = 12
+	hl.Font = Enum.Font.GothamBold
+	hl.TextXAlignment = Enum.TextXAlignment.Left
+	hl.Parent = header
+
+	local chev = Instance.new("TextLabel")
+	chev.Size = UDim2.fromOffset(14, 20)
+	chev.Position = UDim2.new(1, -16, 0, 4)
+	chev.BackgroundTransparency = 1
+	chev.Text = "v"
+	chev.TextColor3 = UI.muted
+	chev.TextSize = 10
+	chev.Font = Enum.Font.GothamBold
+	chev.Parent = header
+
+	local inner = Instance.new("Frame")
+	inner.Name = "Rows"
+	inner.LayoutOrder = 1
+	inner.Size = UDim2.new(1, 0, 0, 0)
+	inner.AutomaticSize = Enum.AutomaticSize.Y
+	inner.BackgroundTransparency = 1
+	inner.Parent = card
+	local il = Instance.new("UIListLayout")
+	il.Padding = UDim.new(0, 5)
+	il.SortOrder = Enum.SortOrder.LayoutOrder
+	il.Parent = inner
+
+	rowHost = inner
+	return card
+end
+
+function endCard()
+	rowHost = nil
+end
+
+local function renderLog()
+	local lbl = env._logLabel
+	if not lbl then
+		return
+	end
+	local out = {}
+	local first = #logBuffer - 19
+	if first < 1 then
+		first = 1
+	end
+	for i = first, #logBuffer do
+		out[#out + 1] = logBuffer[i]
+	end
+	if #out == 0 then
+		lbl.Text = "(no activity yet)"
+	else
+		lbl.Text = table.concat(out, "\n")
+	end
+end
+
+function logEvent(text)
+	local line = tostring(text)
+	logBuffer[#logBuffer + 1] = line
+	while #logBuffer > 200 do
+		table.remove(logBuffer, 1)
+	end
+	renderLog()
+	pcall(writefile, "p5log.txt", table.concat(logBuffer, "\n"))
+	print("[PATCH5] " .. line)
+end
+env.Log = logEvent
+
+function p5log(text)
+	logEvent(text)
+end
+
+-- ============================================================
+--  PAGES + SIDEBAR NAV
+-- ============================================================
+local function makePage(id)
+	local page = Instance.new("ScrollingFrame")
+	page.Name = "Page_" .. id
+	page.Size = UDim2.new(1, 0, 1, 0)
+	page.Position = UDim2.fromOffset(0, 0)
+	page.BackgroundTransparency = 1
+	page.BorderSizePixel = 0
+	page.ScrollBarThickness = 3
+	page.ScrollBarImageColor3 = UI.accentStroke
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.Visible = false
+	page.Parent = content
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = page
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 2)
+	pad.PaddingBottom = UDim.new(0, 16)
+	pad.PaddingLeft = UDim.new(0, 2)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = page
+	pages[id] = page
+	return page
+end
+
+local function makeNavSection(label, order)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, 0, 0, 16)
+	lbl.LayoutOrder = order
+	lbl.BackgroundTransparency = 1
+	lbl.Text = label
+	lbl.TextColor3 = UI.muted
+	lbl.TextSize = 8
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = sidebar
+	return lbl
+end
+
+local function makeNav(id, label, letter, order)
+	local btn = Instance.new("TextButton")
+	btn.Name = "Nav_" .. id
+	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.LayoutOrder = order
+	btn.BackgroundColor3 = UI.accentSoft
+	btn.BackgroundTransparency = 1
+	btn.Text = ""
+	btn.AutoButtonColor = false
+	btn.Parent = sidebar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = UI.accentStroke
+	stroke.Thickness = 1
+	stroke.Transparency = 1
+	stroke.Parent = btn
+
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromOffset(3, 18)
+	bar.Position = UDim2.fromOffset(0, 8)
+	bar.BackgroundColor3 = UI.accent
+	bar.BorderSizePixel = 0
+	bar.Visible = false
+	bar.Parent = btn
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+	local tile = Instance.new("Frame")
+	tile.Size = UDim2.fromOffset(22, 22)
+	tile.Position = UDim2.fromOffset(10, 6)
+	tile.BackgroundColor3 = UI.input
+	tile.BorderSizePixel = 0
+	tile.Parent = btn
+	Instance.new("UICorner", tile).CornerRadius = UDim.new(0, 6)
+
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.new(1, 0, 1, 0)
+	tl.BackgroundTransparency = 1
+	tl.Text = letter
+	tl.TextColor3 = UI.value
+	tl.TextSize = 11
+	tl.Font = Enum.Font.GothamBold
+	tl.Parent = tile
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -44, 1, 0)
+	lbl.Position = UDim2.fromOffset(38, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = label
+	lbl.TextColor3 = UI.muted
+	lbl.TextSize = 11
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = btn
+
+	btn.MouseButton1Click:Connect(function()
+		showTab(id)
+	end)
+	tabs[id] = { btn = btn, lbl = lbl, tile = tile, tileLbl = tl, bar = bar, stroke = stroke }
+	tabButtons[id] = btn
+end
+
+showTab = function(id)
+	if not pages[id] then
+		return
+	end
+	activeTab = id
+	for tid, page in pairs(pages) do
+		page.Visible = (tid == id)
+	end
+	for tid, t in pairs(tabs) do
+		local on = (tid == id)
+		t.btn.BackgroundTransparency = on and 0 or 1
+		t.lbl.TextColor3 = on and UI.text or UI.muted
+		t.tile.BackgroundColor3 = on and UI.accent or UI.input
+		t.tileLbl.TextColor3 = on and Color3.fromRGB(255, 255, 255) or UI.value
+		t.bar.Visible = on
+		t.stroke.Transparency = on and 0.35 or 1
+	end
+	currentPage = pages[id]
+end
+
+for _, id in ipairs({ "auto", "pass", "summon", "raid", "claim", "data", "log" }) do
+	makePage(id)
+end
+
+makeNavSection("MAIN", 1)
+makeNav("auto", "Auto", "A", 2)
+makeNav("pass", "Pass", "P", 3)
+makeNav("summon", "Summon", "S", 4)
+makeNav("raid", "Raid", "R", 5)
+makeNav("claim", "Claim", "C", 6)
+makeNav("data", "Data", "D", 7)
+makeNavSection("SYSTEM", 8)
+makeNav("log", "Log", "L", 9)
+
+local foot = Instance.new("TextLabel")
+foot.Size = UDim2.new(1, 0, 0, 16)
+foot.LayoutOrder = 10
+foot.BackgroundTransparency = 1
+foot.Text = "PASS UNLOCKER  v15"
+foot.TextColor3 = UI.muted
+foot.TextSize = 8
+foot.Font = Enum.Font.GothamMedium
+foot.TextXAlignment = Enum.TextXAlignment.Left
+foot.Parent = sidebar
+
+-- LOG tab: activity log label (created early so all features can log)
+currentPage = pages.log
+beginCard("ACTIVITY LOG")
+local logLabel = Instance.new("TextLabel")
+logLabel.Name = "LogText"
+logLabel.Size = UDim2.new(1, 0, 0, 304)
+logLabel.BackgroundColor3 = UI.inputBg
+logLabel.BorderSizePixel = 0
+logLabel.Text = ""
+logLabel.TextColor3 = Color3.fromRGB(228, 208, 217)
+logLabel.TextSize = 11
+logLabel.Font = Enum.Font.Code
+logLabel.TextXAlignment = Enum.TextXAlignment.Left
+logLabel.TextYAlignment = Enum.TextYAlignment.Top
+logLabel.TextWrapped = true
+logLabel.Parent = host()
+Instance.new("UICorner", logLabel).CornerRadius = UDim.new(0, 8)
+local logPad = Instance.new("UIPadding")
+logPad.PaddingLeft = UDim.new(0, 8)
+logPad.PaddingRight = UDim.new(0, 8)
+logPad.PaddingTop = UDim.new(0, 6)
+logPad.PaddingBottom = UDim.new(0, 6)
+logPad.Parent = logLabel
+env._logLabel = logLabel
+renderLog()
+endCard()
+
+-- PASS tab: Unlock All / Reset All
+currentPage = pages.pass
+beginCard("PASS CONTROLS")
+local btnRow = Instance.new("Frame")
+btnRow.Name = "PassActions"
+btnRow.Size = UDim2.new(1, 0, 0, 32)
+btnRow.BackgroundTransparency = 1
+btnRow.Parent = host()
+
+unlockAllBtn = Instance.new("TextButton")
+unlockAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
+unlockAllBtn.BackgroundColor3 = UI.accent
+unlockAllBtn.Text = "Unlock All"
+unlockAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+unlockAllBtn.TextSize = 11
+unlockAllBtn.Font = Enum.Font.GothamBold
+unlockAllBtn.Parent = btnRow
+Instance.new("UICorner", unlockAllBtn).CornerRadius = UDim.new(0, 8)
+
+resetAllBtn = Instance.new("TextButton")
+resetAllBtn.Size = UDim2.new(0.5, -3, 1, 0)
+resetAllBtn.Position = UDim2.new(0.5, 3, 0, 0)
+resetAllBtn.BackgroundColor3 = UI.input
+resetAllBtn.Text = "Reset All"
+resetAllBtn.TextColor3 = UI.text
+resetAllBtn.TextSize = 11
+resetAllBtn.Font = Enum.Font.GothamBold
+resetAllBtn.Parent = btnRow
+Instance.new("UICorner", resetAllBtn).CornerRadius = UDim.new(0, 8)
+endCard()
+
+showTab("auto")
+
+currentPage = pages.pass
+beginCard("UNLOCK PASSES")
+for _, pass in ipairs(passList) do
+	local row = styleRow(Instance.new("Frame"))
+	row.Parent = host()
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -84, 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
+	lbl.Text = pass.name
+	styleLabel(lbl)
+	lbl.Parent = row
+
+	local btn = stylePill(Instance.new("TextButton"), 64)
 	btn.Parent = row
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
 
 	local function refresh()
 		local enabled = env._UnlockedPasses[pass.key] == true
 		btn.Text = enabled and "ON" or "OFF"
-		btn.BackgroundColor3 = enabled and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+		btn.BackgroundColor3 = enabled and UI.green or UI.off
 	end
 
 	btn.MouseButton1Click:Connect(function()
@@ -281,14 +822,18 @@ for _, pass in ipairs(passList) do
 	table.insert(refreshers, refresh)
 	refresh()
 end
+endCard()
+end
 
+local fireOpt, getSettingRemote, optState, setRaidAuto
+do
 -- ===== Summon options (RemoteEvent: ReplicatedStorage.Remotes.Setting) =====
 local SettingRemote
 pcall(function()
 	SettingRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Setting", 5)
 end)
 
-local function getSettingRemote()
+function getSettingRemote()
 	if SettingRemote then
 		return SettingRemote
 	end
@@ -298,7 +843,7 @@ local function getSettingRemote()
 	return SettingRemote
 end
 
-local function fireOpt(key, value)
+function fireOpt(key, value)
 	local remote = getSettingRemote()
 	if remote then
 		pcall(function()
@@ -310,7 +855,7 @@ local function fireOpt(key, value)
 end
 
 -- Fire "raidAuto" toggle on the Setting remote: FireServer("raidAuto", value)
-local function setRaidAuto(value)
+function setRaidAuto(value)
 	local remote = getSettingRemote()
 	if remote then
 		pcall(function()
@@ -321,53 +866,32 @@ local function setRaidAuto(value)
 	return false
 end
 
-local optState = {
+optState = {
 	skipSummon = CONFIG.skipSummon,
 	hideSummon = CONFIG.hideSummon,
 }
 
-local header = Instance.new("TextLabel")
-header.Size = UDim2.new(1, -4, 0, 22)
-header.BackgroundTransparency = 1
-header.Text = "SUMMON"
-header.TextColor3 = Color3.fromRGB(150, 150, 165)
-header.TextSize = 11
-header.Font = Enum.Font.GothamBold
-header.TextXAlignment = Enum.TextXAlignment.Left
-header.Parent = scroll
+currentPage = pages.summon
+local header = beginCard("SUMMON SETTINGS")
 
 local function addToggleRow(labelText, key)
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -4, 0, 34)
-	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
-	row.BorderSizePixel = 0
-	row.Parent = scroll
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+	local row = styleRow(Instance.new("Frame"))
+	row.Parent = host()
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -74, 1, 0)
-	lbl.Position = UDim2.fromOffset(10, 0)
-	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -84, 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
 	lbl.Text = labelText
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
-	lbl.TextSize = 12
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	styleLabel(lbl)
 	lbl.Parent = row
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(56, 24)
-	btn.Position = UDim2.new(1, -62, 0.5, -12)
-	btn.TextSize = 12
-	btn.Font = Enum.Font.GothamBold
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	local btn = stylePill(Instance.new("TextButton"), 64)
 	btn.Parent = row
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
 
 	local function refresh()
 		local on = optState[key] == true
 		btn.Text = on and "ON" or "OFF"
-		btn.BackgroundColor3 = on and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+		btn.BackgroundColor3 = on and UI.green or UI.off
 	end
 
 	btn.MouseButton1Click:Connect(function()
@@ -382,6 +906,9 @@ end
 addToggleRow("SKIP SUMMON", "skipSummon")
 addToggleRow("HIDE SUMMON", "hideSummon")
 
+end
+local addActionRow, autoSummonLoop, refreshAutoSummonRow, summonState
+do
 -- ===== Summon (RemoteFunction: ReplicatedStorage.Remotes.Roll) =====
 local RollRemote
 pcall(function()
@@ -415,6 +942,13 @@ local EVENT_BANNERS = CONFIG.eventBanners or {}
 local BannerUITable
 local featuredCache
 local function getFeaturedBanner()
+	-- ค่าจาก attribute ของ ReplicatedStorage คือค่าล่าสุดจากเซิร์ฟเวอร์ (อ่านได้ตรง ไม่ต้อง require)
+	local okA, attr = pcall(function()
+		return ReplicatedStorage:GetAttribute("FeaturedMythic")
+	end)
+	if okA and type(attr) == "string" and attr ~= "" then
+		return attr
+	end
 	return featuredCache
 end
 
@@ -457,7 +991,7 @@ local function bannerOptions()
 	return list
 end
 
-local summonState = {
+summonState = {
 	amount = CONFIG.summonAmount,
 	delay = CONFIG.summonDelay,
 	mode = CONFIG.summonMode or "normal",
@@ -494,11 +1028,13 @@ local function doSummon(opt)
 		warn("[PassUnlocker] Roll remote not found")
 		return false, "remote not found"
 	end
+	local amount = tonumber(opt.amount) or summonState.amount
+	local mode = opt.mode or summonState.mode
 	local ok, result = pcall(function()
 		if opt.slot == 2 then
-			return remote:InvokeServer(summonState.amount, banner, nil, nil, summonState.mode)
+			return remote:InvokeServer(amount, banner, nil, nil, mode)
 		end
-		return remote:InvokeServer(summonState.amount, nil, nil, banner, summonState.mode)
+		return remote:InvokeServer(amount, nil, nil, banner, mode)
 	end)
 	if not ok then
 		warn("[PassUnlocker] Roll failed (" .. tostring(banner) .. "): " .. tostring(result))
@@ -528,13 +1064,63 @@ local function doSummon(opt)
 	end
 end
 
-local function autoSummonLoop(myId)
+env._doSummon = doSummon
+
+local function autoStopReason()
+	local stopOwned = type(CONFIG.stopWhenOwned) == "string" and CONFIG.stopWhenOwned ~= ""
+	local stopPity = tonumber(CONFIG.stopAtPity) or 0
+	if not stopOwned and stopPity <= 0 then
+		return nil
+	end
+	if env.DataFeed and type(env.DataFeed.refresh) == "function" then
+		pcall(env.DataFeed.refresh)
+	end
+	task.wait(0.3)
+	local snap
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local okS, s = pcall(env.DataFeed.get)
+		if okS and type(s) == "table" then
+			snap = s
+		end
+	end
+	if not snap then
+		return nil
+	end
+	if stopOwned and snap.ownedTarget == true then
+		return "owned:" .. tostring(snap.ownedKey or CONFIG.stopWhenOwned)
+	end
+	if stopPity > 0 and (tonumber(snap.mythicPity) or 0) >= stopPity then
+		return "pity:" .. tostring(snap.mythicPity)
+	end
+	return nil
+end
+
+function autoSummonLoop(myId)
 	while summonState.running and summonState.runId == myId do
+		local stopReason = autoStopReason()
+		if stopReason then
+			summonState.running = false
+			print("[PassUnlocker] Auto Summon stop condition: " .. tostring(stopReason))
+			if env._refreshAutoSummonRow then
+				pcall(env._refreshAutoSummonRow)
+			end
+			break
+		end
 		local ok, success, reason = pcall(doSummon)
 		if not ok then
 			warn("[PassUnlocker] doSummon error: " .. tostring(success))
 		elseif not success and reason and string.find(tostring(reason), "too fast") and summonState.delay <= 0 then
 			task.wait(1)
+		elseif not success and reason then
+			local low = string.lower(tostring(reason))
+			if string.find(low, "gem") or string.find(low, "not enough") or string.find(low, "afford") or string.find(low, "fund") or string.find(low, "cost") then
+				summonState.running = false
+				print("[PassUnlocker] Auto Summon stopped: " .. tostring(reason))
+				if env._refreshAutoSummonRow then
+					pcall(env._refreshAutoSummonRow)
+				end
+				break
+			end
 		end
 		local waited = 0
 		while summonState.running and summonState.runId == myId and waited < summonState.delay do
@@ -546,39 +1132,28 @@ local function autoSummonLoop(myId)
 	print("[PassUnlocker] Auto Summon stopped")
 end
 
-local function addActionRow(labelText, btnText, onClick)
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -4, 0, 34)
-	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
-	row.BorderSizePixel = 0
-	row.Parent = scroll
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+function addActionRow(labelText, btnText, onClick)
+	local row = styleRow(Instance.new("Frame"))
+	row.Parent = host()
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -74, 1, 0)
-	lbl.Position = UDim2.fromOffset(10, 0)
-	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -84, 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
 	lbl.Text = labelText
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
-	lbl.TextSize = 12
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	styleLabel(lbl)
 	lbl.Parent = row
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(56, 24)
-	btn.Position = UDim2.new(1, -62, 0.5, -12)
-	btn.BackgroundColor3 = Color3.fromRGB(45, 135, 85)
+	local btn = stylePill(Instance.new("TextButton"), 64)
+	btn.BackgroundColor3 = UI.accent
 	btn.Text = btnText
-	btn.TextSize = 12
-	btn.Font = Enum.Font.GothamBold
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.Parent = row
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
 
 	btn.MouseButton1Click:Connect(onClick)
 	return btn
 end
+
+endCard()
+beginCard("ROLL & BANNERS")
 
 local bannerBtn
 local function refreshBannerBtn()
@@ -604,13 +1179,28 @@ addActionRow("SUMMON ตู้ที่เลือก (x" .. summonState.amount
 	refreshBannerBtn()
 end)
 
+local smartState = {
+	running = false,
+	runId = 0,
+	phase = "featured",
+	lastPity = nil,
+}
+
 local autoSummonBtn = addActionRow("AUTO SUMMON ตู้ที่เลือก (ทุก " .. summonState.delay .. " วิ)", "OFF", function() end)
-local function refreshAutoSummonRow()
+function refreshAutoSummonRow()
 	autoSummonBtn.Text = summonState.running and "ON" or "OFF"
-	autoSummonBtn.BackgroundColor3 = summonState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+	autoSummonBtn.BackgroundColor3 = summonState.running and UI.green or UI.off
 end
+env._refreshAutoSummonRow = refreshAutoSummonRow
+
 autoSummonBtn.MouseButton1Click:Connect(function()
 	if not summonState.running then
+		if smartState.running then
+			smartState.running = false
+			if env._refreshSmartRow then
+				pcall(env._refreshSmartRow)
+			end
+		end
 		summonState.running = true
 		summonState.runId = summonState.runId + 1
 		local myId = summonState.runId
@@ -625,7 +1215,209 @@ autoSummonBtn.MouseButton1Click:Connect(function()
 end)
 refreshAutoSummonRow()
 
+endCard()
+beginCard("SMART SUMMON")
+
+local SMART_TARGET_PRESETS = { 1000, 2000, 3000, 3500, 4000, 4200, 4400, 4500, 4600, 4700, 4800, 4850, 4900 }
+
+local function readFreshPity()
+	if env.DataFeed and type(env.DataFeed.refresh) == "function" then
+		pcall(env.DataFeed.refresh)
+	end
+	task.wait(0.55)
+	local snap
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local okS, s = pcall(env.DataFeed.get)
+		if okS and type(s) == "table" then
+			snap = s
+		end
+	end
+	if type(snap) == "table" then
+		return tonumber(snap.mythicPity) or 0
+	end
+	return nil
+end
+
+local function autoSmartLoop(myId)
+	local target0 = tonumber(CONFIG.smartPityTarget) or 4000
+	local queenBanner = tostring(CONFIG.smartQueueBanner or "queenshounds")
+	logEvent("Smart: starting (target pity=" .. tostring(target0) .. ", queen banner=" .. queenBanner .. ")")
+	local pity = readFreshPity()
+	if pity ~= nil and pity >= target0 and pity < 5000 then
+		smartState.phase = "queen"
+	else
+		smartState.phase = "featured"
+	end
+	smartState.lastPity = pity
+	logEvent("Smart: phase=" .. tostring(smartState.phase) .. " pity=" .. tostring(pity))
+	while smartState.running and smartState.runId == myId do
+		local targetNow = tonumber(CONFIG.smartPityTarget) or 4000
+		local curPity = readFreshPity()
+		if curPity == nil then
+			curPity = smartState.lastPity or 0
+		end
+		if smartState.phase == "featured" and curPity >= targetNow then
+			smartState.phase = "queen"
+			logEvent("Smart: pity " .. tostring(curPity) .. " >= " .. tostring(targetNow) .. " -> switch to " .. tostring(CONFIG.smartQueueBanner))
+		elseif smartState.phase == "queen" and smartState.lastPity ~= nil and curPity < smartState.lastPity then
+			logEvent("Smart: guaranteed mythic on queen banner (pity " .. tostring(smartState.lastPity) .. " -> " .. tostring(curPity) .. ") -> back to featured")
+			smartState.phase = "featured"
+		end
+		local opt
+		if smartState.phase == "queen" then
+			opt = { banner = CONFIG.smartQueueBanner or "queenshounds", slot = 2, label = "QUEEN" }
+		else
+			opt = { banner = "featured", slot = 4, label = "FEATURED" }
+		end
+		local before = curPity
+		local ok, success, reason = pcall(doSummon, opt)
+		if not ok then
+			logEvent("Smart: roll error: " .. tostring(success))
+		elseif not success then
+			local low = string.lower(tostring(reason or ""))
+			if string.find(low, "gem") or string.find(low, "not enough") or string.find(low, "afford") or string.find(low, "fund") or string.find(low, "cost") then
+				smartState.running = false
+				logEvent("Smart stopped: " .. tostring(reason))
+				break
+			end
+			if string.find(low, "too fast") then
+				task.wait(1)
+			else
+				logEvent("Smart roll failed [" .. tostring(opt.label) .. "]: " .. tostring(reason))
+			end
+		else
+			local after = readFreshPity()
+			if after ~= nil then
+				smartState.lastPity = after
+				if smartState.phase == "queen" and after < before then
+					smartState.phase = "featured"
+					logEvent("Smart: GUARANTEE hit on queen banner -> pity reset to " .. tostring(after) .. " -> back to featured")
+				elseif smartState.phase == "featured" and after >= targetNow then
+					smartState.phase = "queen"
+					logEvent("Smart: pity " .. tostring(after) .. " reached target " .. tostring(targetNow) .. " -> switch to " .. tostring(CONFIG.smartQueueBanner))
+				end
+			else
+				smartState.lastPity = before
+			end
+		end
+		if env._refreshSmartRow then
+			pcall(env._refreshSmartRow)
+		end
+		if env._refreshSmartStatus then
+			pcall(env._refreshSmartStatus)
+		end
+		local waited = 0
+		local gap = tonumber(summonState.delay) or 0
+		if gap < 0.4 then
+			gap = 0.4
+		end
+		while smartState.running and smartState.runId == myId and waited < gap do
+			task.wait(0.2)
+			waited = waited + 0.2
+		end
+	end
+	smartState.running = false
+	if env._refreshSmartRow then
+		pcall(env._refreshSmartRow)
+	end
+	if env._refreshSmartStatus then
+		pcall(env._refreshSmartStatus)
+	end
+	print("[PassUnlocker] Smart Summon stopped")
+end
+
+local function smartTargetLabel()
+	return tostring(tonumber(CONFIG.smartPityTarget) or 4000) .. " / 5000"
+end
+
+local smartTargetBtn
+local smartToggleBtn
+local smartInfoBtn
+
+local function refreshSmartRow()
+	local on = smartState.running == true
+	if smartTargetBtn then
+		smartTargetBtn.Text = smartTargetLabel()
+	end
+	if smartInfoBtn then
+		if not on then
+			smartInfoBtn.Text = "IDLE"
+			smartInfoBtn.BackgroundColor3 = UI.off
+		elseif smartState.phase == "queen" then
+			smartInfoBtn.Text = "QUEEN " .. tostring(smartState.lastPity or 0)
+			smartInfoBtn.BackgroundColor3 = UI.accent
+		else
+			smartInfoBtn.Text = "FEAT " .. tostring(smartState.lastPity or 0)
+			smartInfoBtn.BackgroundColor3 = UI.select
+		end
+	end
+	if smartToggleBtn then
+		smartToggleBtn.Text = on and "ON" or "OFF"
+		smartToggleBtn.BackgroundColor3 = on and UI.green or UI.off
+	end
+end
+env._refreshSmartRow = refreshSmartRow
+env._refreshSmartStatus = refreshSmartRow
+env._stopSmartSummon = function()
+	if smartState.running then
+		smartState.running = false
+		pcall(refreshSmartRow)
+	end
+end
+
+smartTargetBtn = addActionRow("SMART: SWITCH TO QUEEN AT PITY", smartTargetLabel(), function()
+	if smartState.running then
+		logEvent("Smart: turn off before changing target")
+		return
+	end
+	local cur = tonumber(CONFIG.smartPityTarget) or 4000
+	local nextVal = SMART_TARGET_PRESETS[1]
+	for _, v in ipairs(SMART_TARGET_PRESETS) do
+		if v > cur then
+			nextVal = v
+			break
+		end
+	end
+	CONFIG.smartPityTarget = nextVal
+	smartTargetBtn.Text = smartTargetLabel()
+	logEvent("Smart: pity target = " .. tostring(nextVal))
+end)
+smartTargetBtn.Size = UDim2.fromOffset(88, 26)
+smartTargetBtn.Position = UDim2.new(1, -94, 0.5, -13)
+
+smartInfoBtn = addActionRow("SMART: PHASE / PITY", "IDLE", function() end)
+smartInfoBtn.Size = UDim2.fromOffset(96, 26)
+smartInfoBtn.Position = UDim2.new(1, -102, 0.5, -13)
+smartInfoBtn.TextSize = 10
+
+smartToggleBtn = addActionRow("SMART SUMMON (FEATURED -> QUEEN)", "OFF", function() end)
+smartToggleBtn.MouseButton1Click:Connect(function()
+	if not smartState.running then
+		if summonState.running then
+			summonState.running = false
+			if env._refreshAutoSummonRow then
+				pcall(env._refreshAutoSummonRow)
+			end
+		end
+		smartState.running = true
+		smartState.runId = smartState.runId + 1
+		local myId = smartState.runId
+		refreshSmartRow()
+		task.spawn(function()
+			autoSmartLoop(myId)
+		end)
+	else
+		smartState.running = false
+		refreshSmartRow()
+	end
+end)
+refreshSmartRow()
+endCard()
+
+end
 -- ===== Auto Code (RemoteFunction: ReplicatedStorage.Remotes.Code) =====
+local redeemAllCodes
+do
 local CodeRemote
 pcall(function()
 	CodeRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Code", 5)
@@ -669,7 +1461,7 @@ local function redeemCode(code)
 	return false
 end
 
-local function redeemAllCodes()
+function redeemAllCodes()
 	for _, code in ipairs(CODE_LIST) do
 		redeemCode(code)
 		task.wait(1)
@@ -677,9 +1469,14 @@ local function redeemAllCodes()
 	print("[PassUnlocker] Auto Code finished")
 end
 
+currentPage = pages.claim
+beginCard("CLAIM & CODES")
 addActionRow("AUTO CODE (" .. #CODE_LIST .. " codes)", "RUN", redeemAllCodes)
 
+end
 -- ===== Auto Claim (RemoteFunction: ReplicatedStorage.Remotes.Claim) =====
+local autoClaimLoop, claimState, refreshClaimRow
+do
 local ClaimRemote
 pcall(function()
 	ClaimRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Claim", 5)
@@ -695,7 +1492,7 @@ local function getClaimRemote()
 	return ClaimRemote
 end
 
-local claimState = {
+claimState = {
 	delay = CONFIG.claimDelay,
 	running = false,
 	runId = 0,
@@ -726,7 +1523,7 @@ local function doClaim()
 	return true
 end
 
-local function autoClaimLoop(myId)
+function autoClaimLoop(myId)
 	while claimState.running and claimState.runId == myId do
 		doClaim()
 		local waited = 0
@@ -739,9 +1536,9 @@ local function autoClaimLoop(myId)
 end
 
 local claimBtn = addActionRow("AUTO CLAIM (every " .. claimState.delay .. "s)", "OFF", function() end)
-local function refreshClaimRow()
+function refreshClaimRow()
 	claimBtn.Text = claimState.running and "ON" or "OFF"
-	claimBtn.BackgroundColor3 = claimState.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+	claimBtn.BackgroundColor3 = claimState.running and UI.green or UI.off
 end
 claimBtn.MouseButton1Click:Connect(function()
 	if not claimState.running then
@@ -761,7 +1558,10 @@ refreshClaimRow()
 
 addActionRow("CLAIM ONCE", "GO", doClaim)
 
+end
 -- ===== Auto Raid (RemoteFunction: ReplicatedStorage.Remotes.Raid) =====
+local addRow, autoRaidLoop, raidConfig, refreshAutoRow
+do
 local RaidRemote
 pcall(function()
 	RaidRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Raid", 5)
@@ -777,13 +1577,49 @@ local function getRaidRemote()
 	return RaidRemote
 end
 
+-- Track raid party state from the server "Party" RemoteEvent so auto raid
+-- never spams create while a raid/party is already running.
+local raidState = {
+	inParty = false,
+	autoSent = false,
+	partyConn = nil,
+	lastEvent = 0,
+	state = nil,
+}
+local function ensurePartyListener()
+	if raidState.partyConn then
+		return
+	end
+	local ok = pcall(function()
+		local remote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Party", 5)
+		raidState.partyConn = remote.OnClientEvent:Connect(function(a, b)
+			raidState.lastEvent = os.clock()
+			if a == "closed" then
+				raidState.inParty = false
+				raidState.autoSent = false
+				raidState.state = nil
+			elseif a == "auto" then
+				raidState.inParty = true
+				raidState.autoSent = true
+				raidState.state = "auto"
+			elseif type(b) == "table" then
+				raidState.inParty = true
+				raidState.state = b.state
+			end
+		end)
+	end)
+	if not ok then
+		raidState.partyConn = nil
+	end
+end
+
 local RAID_BOSS_NAMES = {
 	"raid_gun",
 	"rb_golem",
 	"rb_twin",
 }
 
-local raidConfig = {
+raidConfig = {
 	bossIndex = 1,
 	diff = CONFIG.raidLevel,
 	running = false,
@@ -830,27 +1666,78 @@ local function raidStart()
 	return raidInvoke("start", nil, nil)
 end
 
+local function raidStartRetry()
+	for attempt = 1, 6 do
+		local startRes = raidStart()
+		if type(startRes) == "table" and startRes.ok then
+			raidState.state = "fight"
+			return true, startRes
+		end
+		local why
+		if type(startRes) == "table" then
+			why = tostring(startRes.msg or startRes.out or "?")
+		else
+			why = tostring(startRes)
+		end
+		print("[PassUnlocker] Raid start attempt " .. attempt .. " failed: " .. why)
+		local n = tonumber(string.match(why, "in (%d+)s"))
+		local waitS = 2
+		if n then
+			waitS = n + 1
+		end
+		task.wait(waitS)
+	end
+	return false
+end
+
 local function raidOnce(cfg)
 	local res = raidCreate(cfg)
 	if type(res) ~= "table" or not res.ok or type(res.party) ~= "table" then
-		return false, res
+		local why
+		if type(res) == "table" then
+			why = tostring(res.msg or res.out or res.err or ("ok=" .. tostring(res.ok) .. " party=" .. type(res.party)))
+			local low = string.lower(why)
+			if string.find(low, "already", 1, true) or string.find(low, "raid", 1, true) or string.find(low, "party", 1, true) then
+				raidState.inParty = true
+			end
+		else
+			why = tostring(res)
+		end
+		print("[PassUnlocker] Raid create failed: " .. why)
+		if raidState.inParty then
+			setRaidAuto(true)
+			raidState.autoSent = true
+		end
+		return false, why
 	end
 	-- after entering the raid, enable raidAuto on the server
 	setRaidAuto(true)
+	raidState.autoSent = true
+	raidState.inParty = true
 	local state = res.party.state
+	print("[PassUnlocker] Raid party: state=" .. tostring(state) .. " diff=" .. tostring(res.party.diff) .. " boss=" .. tostring(res.party.boss))
+	raidState.state = state
 	if state == "lobby" then
 		task.wait(1)
-		local startRes = raidStart()
-		return true, startRes
+		local started, startRes = raidStartRetry()
+		return true, started and startRes or res
 	end
 	return true, res
 end
 
-local function autoRaidLoop(myId)
+function autoRaidLoop(myId)
+	ensurePartyListener()
 	while raidConfig.running and raidConfig.runId == myId do
-		local ok = raidOnce(currentRaidCfg())
-		if not ok then
-			print("[PassUnlocker] Raid returned 0, looping again in " .. raidConfig.delay .. "s")
+		if not raidState.inParty then
+			local ok, why = raidOnce(currentRaidCfg())
+			if not ok and not raidState.inParty then
+				print("[PassUnlocker] Raid not started (" .. tostring(why) .. "), retry in " .. raidConfig.delay .. "s")
+			end
+		elseif raidState.state == "lobby" then
+			raidStartRetry()
+		elseif not raidState.autoSent then
+			setRaidAuto(true)
+			raidState.autoSent = true
 		end
 		local waited = 0
 		while raidConfig.running and raidConfig.runId == myId and waited < raidConfig.delay do
@@ -861,55 +1748,355 @@ local function autoRaidLoop(myId)
 	print("[PassUnlocker] Auto Raid stopped")
 end
 
-local raidHeader = Instance.new("TextLabel")
-raidHeader.Size = UDim2.new(1, -4, 0, 22)
-raidHeader.BackgroundTransparency = 1
-raidHeader.Text = "RAID"
-raidHeader.TextColor3 = Color3.fromRGB(150, 150, 165)
-raidHeader.TextSize = 11
-raidHeader.Font = Enum.Font.GothamBold
-raidHeader.TextXAlignment = Enum.TextXAlignment.Left
-raidHeader.Parent = scroll
+endCard()
+currentPage = pages.raid
+-- ============================================================
+--  AUTO SMART PLAY (RAID tab main orchestrator)
+--  1) LV0 + no unit  -> summon standard banner x10
+--  2) has unit, LV<25 -> Auto Story until LV 25
+--  3) LV>=25          -> Auto Raid
+-- ============================================================
+beginCard("AUTO SMART PLAY")
 
-local function addRow(labelText, btnText)
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -4, 0, 34)
-	row.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
-	row.BorderSizePixel = 0
-	row.Parent = scroll
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+local smartPlayState = {
+	running = false,
+	runId = 0,
+	mode = "idle",
+	status = "IDLE",
+	lvl = nil,
+	units = nil,
+	gems = nil,
+	waitingGems = false,
+}
+
+local smartPlayToggleBtn
+local smartPlayInfoBtn
+local smartPlayDataBtn
+
+local function smartPlayRow(labelText, btnText, btnW, textSize)
+	local row = styleRow(Instance.new("Frame"))
+	row.Parent = host()
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -74, 1, 0)
-	lbl.Position = UDim2.fromOffset(10, 0)
-	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -(btnW + 16), 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
 	lbl.Text = labelText
-	lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
-	lbl.TextSize = 12
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	styleLabel(lbl)
 	lbl.Parent = row
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(56, 24)
-	btn.Position = UDim2.new(1, -62, 0.5, -12)
-	btn.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+	local btn = stylePill(Instance.new("TextButton"), btnW)
+	btn.BackgroundColor3 = UI.select
 	btn.Text = btnText or ""
-	btn.TextSize = 12
-	btn.Font = Enum.Font.GothamBold
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	if textSize then
+		btn.TextSize = textSize
+	end
 	btn.Parent = row
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+	return lbl, btn
+end
+
+local function refreshSmartPlayRow()
+	if smartPlayToggleBtn then
+		local on = smartPlayState.running == true
+		smartPlayToggleBtn.Text = on and "ON" or "OFF"
+		smartPlayToggleBtn.BackgroundColor3 = on and UI.green or UI.off
+	end
+	if smartPlayInfoBtn then
+		smartPlayInfoBtn.Text = tostring(smartPlayState.status or "IDLE")
+		local m = smartPlayState.mode
+		if m == "summon" then
+			smartPlayInfoBtn.BackgroundColor3 = UI.accent
+		elseif m == "story" then
+			smartPlayInfoBtn.BackgroundColor3 = UI.select
+		elseif m == "raid" then
+			smartPlayInfoBtn.BackgroundColor3 = UI.green
+		else
+			smartPlayInfoBtn.BackgroundColor3 = UI.off
+		end
+	end
+	if smartPlayDataBtn then
+		local lvTxt = smartPlayState.lvl ~= nil and tostring(smartPlayState.lvl) or "-"
+		local unTxt = smartPlayState.units ~= nil and tostring(smartPlayState.units) or "-"
+		smartPlayDataBtn.Text = "LV " .. lvTxt .. " U" .. unTxt
+	end
+end
+env._refreshSmartPlayRow = refreshSmartPlayRow
+
+local function smartPlaySnapshot()
+	if env.DataFeed and type(env.DataFeed.refresh) == "function" then
+		pcall(env.DataFeed.refresh)
+	end
+	task.wait(0.6)
+	local snap
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local okS, s = pcall(env.DataFeed.get)
+		if okS and type(s) == "table" then
+			snap = s
+		end
+	end
+	return snap
+end
+
+local function smartPlayStoryOn()
+	if type(env._storyIsRunning) == "function" then
+		local ok, r = pcall(env._storyIsRunning)
+		return ok and r == true
+	end
+	return false
+end
+
+local function smartPlayStopStory()
+	if type(env._storyStop) == "function" and smartPlayStoryOn() then
+		pcall(env._storyStop)
+	end
+end
+
+local function smartPlayStartStory()
+	if type(env._storyStart) == "function" and not smartPlayStoryOn() then
+		pcall(env._storyStart)
+	end
+end
+
+local function smartPlayStopRaid()
+	if raidConfig.running then
+		raidConfig.running = false
+		pcall(refreshAutoRow)
+	end
+end
+
+local function smartPlayLeaveRaid()
+	pcall(function()
+		raidInvoke("leave")
+	end)
+	raidState.inParty = false
+	raidState.autoSent = false
+	raidState.state = nil
+end
+
+local function smartPlayApplyGearAutoKeep()
+	local ok, res = pcall(function()
+		local remote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Gear", 5)
+		return remote:InvokeServer("autokeep", {
+			common = "",
+			epic = "",
+			legendary = "SA",
+			mythic = "SABCD",
+		})
+	end)
+	if ok and type(res) == "table" and res.ok then
+		logEvent("SmartPlay: gear autokeep set (mythic=SABCD legendary=SA)")
+		return true
+	end
+	local why = ok and (type(res) == "table" and tostring(res.msg or res.out or "not ok") or tostring(res)) or tostring(res)
+	logEvent("SmartPlay: gear autokeep failed: " .. why)
+	return false
+end
+
+local function smartPlayStartRaid()
+	if not raidConfig.running then
+		raidConfig.running = true
+		raidConfig.runId = raidConfig.runId + 1
+		local rid = raidConfig.runId
+		pcall(refreshAutoRow)
+		task.spawn(function()
+			autoRaidLoop(rid)
+		end)
+	end
+end
+
+local function smartPlaySummonOnce()
+	local amount = tonumber(CONFIG.smartPlaySummonAmount) or 10
+	local banner = tostring(CONFIG.smartPlaySummonBanner or "overseer")
+	if type(env._doSummon) ~= "function" then
+		return false, "roll helper not ready"
+	end
+	logEvent("SmartPlay: no units -> summon [" .. banner .. "] x" .. tostring(amount))
+	local okS, success, reason = pcall(env._doSummon, { banner = banner, slot = 4, amount = amount, label = "STANDARD" })
+	if not okS then
+		return false, tostring(success)
+	end
+	if not success then
+		return false, tostring(reason or "unknown")
+	end
+	return true
+end
+
+local function smartPlayWait(myId, gapS)
+	local w = 0
+	if gapS < 1 then
+		gapS = 1
+	end
+	while smartPlayState.running and smartPlayState.runId == myId and w < gapS do
+		task.wait(0.25)
+		w = w + 0.25
+	end
+end
+
+local function autoSmartPlayLoop(myId)
+	logEvent("SmartPlay: ON (target LV " .. tostring(CONFIG.smartPlayMaxLevel or 25) .. ")")
+	while smartPlayState.running and smartPlayState.runId == myId do
+		local snap = smartPlaySnapshot()
+		local lvl = tonumber(snap and snap.level) or 0
+		local units = tonumber(snap and snap.unitCount) or 0
+		smartPlayState.lvl = lvl
+		smartPlayState.units = units
+		local gems = tonumber(snap and snap.gems) or 0
+		smartPlayState.gems = gems
+		local maxLvl = tonumber(CONFIG.smartPlayMaxLevel) or 25
+		local gapS = tonumber(CONFIG.smartPlayInterval) or 3
+		if smartPlayState.running and smartPlayState.runId == myId then
+			if units <= 0 then
+				if smartPlayState.mode ~= "summon" then
+					smartPlayState.mode = "summon"
+					smartPlayState.status = "SUMMON"
+					smartPlayState.waitingGems = false
+					smartPlayStopStory()
+					smartPlayStopRaid()
+					logEvent("SmartPlay: LV" .. tostring(lvl) .. " no units -> summon standard x" .. tostring(CONFIG.smartPlaySummonAmount or 10))
+				end
+				local minGems = tonumber(CONFIG.smartPlayMinGems) or 1000
+				if smartPlayState.running then
+					if gems < minGems then
+						smartPlayState.status = "WAIT GEMS " .. tostring(gems) .. "/" .. tostring(minGems)
+						if not smartPlayState.waitingGems then
+							smartPlayState.waitingGems = true
+							logEvent("SmartPlay: gems " .. tostring(gems) .. " < " .. tostring(minGems) .. " -> wait for gems")
+						end
+					else
+						smartPlayState.waitingGems = false
+						local okS, why = smartPlaySummonOnce()
+						if okS then
+							smartPlayState.status = "SUMMONED"
+						else
+							smartPlayState.status = "SUMMON FAIL"
+							local low = string.lower(tostring(why or ""))
+							if string.find(low, "gem") or string.find(low, "not enough") or string.find(low, "afford") or string.find(low, "fund") or string.find(low, "cost") or string.find(low, "limit") then
+								smartPlayState.running = false
+								logEvent("SmartPlay stopped: " .. tostring(why))
+							else
+								logEvent("SmartPlay: summon failed: " .. tostring(why))
+							end
+						end
+					end
+				end
+				if env._refreshSmartPlayRow then
+					pcall(env._refreshSmartPlayRow)
+				end
+				smartPlayWait(myId, gapS)
+			elseif lvl < maxLvl then
+				if smartPlayState.mode ~= "story" then
+					smartPlayState.mode = "story"
+					smartPlayStopRaid()
+					smartPlayLeaveRaid()
+					env._storyBlockedByRaid = false
+					logEvent("SmartPlay: has units LV" .. tostring(lvl) .. " < " .. tostring(maxLvl) .. " -> Auto Story")
+				end
+				smartPlayState.status = "STORY LV" .. tostring(lvl)
+				if smartPlayState.running then
+					if env._storyBlockedByRaid == true then
+						env._storyBlockedByRaid = false
+						smartPlayLeaveRaid()
+					end
+					smartPlayStartStory()
+				end
+				if env._refreshSmartPlayRow then
+					pcall(env._refreshSmartPlayRow)
+				end
+				smartPlayWait(myId, gapS)
+			else
+				if smartPlayState.mode ~= "raid" then
+					smartPlayState.mode = "raid"
+					smartPlayStopStory()
+					logEvent("SmartPlay: LV" .. tostring(lvl) .. " >= " .. tostring(maxLvl) .. " -> Auto Raid")
+					smartPlayApplyGearAutoKeep()
+				end
+				smartPlayState.status = "RAID LV" .. tostring(lvl)
+				if smartPlayState.running then
+					smartPlayStartRaid()
+				end
+				if env._refreshSmartPlayRow then
+					pcall(env._refreshSmartPlayRow)
+				end
+				smartPlayWait(myId, gapS)
+			end
+		end
+	end
+	smartPlayState.running = false
+	smartPlayState.mode = "idle"
+	smartPlayState.status = "IDLE"
+	if env._refreshSmartPlayRow then
+		pcall(env._refreshSmartPlayRow)
+	end
+	print("[PassUnlocker] Auto Smart Play stopped")
+end
+
+smartPlayInfoBtn = select(2, smartPlayRow("SMART PLAY: DECISION", "IDLE", 104, 10))
+smartPlayDataBtn = select(2, smartPlayRow("SMART PLAY: LEVEL / UNITS", "LV -", 104, 10))
+smartPlayToggleBtn = select(2, smartPlayRow("AUTO SMART PLAY (SUMMON > STORY > RAID)", "OFF", 64))
+
+env._smartPlayStart = function()
+	if smartPlayState.running then
+		return false
+	end
+	if summonState.running then
+		summonState.running = false
+		if type(env._refreshAutoSummonRow) == "function" then
+			pcall(env._refreshAutoSummonRow)
+		end
+	end
+	if type(env._stopSmartSummon) == "function" then
+		pcall(env._stopSmartSummon)
+	end
+	smartPlayState.running = true
+	smartPlayState.runId = smartPlayState.runId + 1
+	smartPlayState.mode = "idle"
+	smartPlayState.status = "STARTING"
+	local myId = smartPlayState.runId
+	refreshSmartPlayRow()
+	task.spawn(function()
+		autoSmartPlayLoop(myId)
+	end)
+	return true
+end
+
+smartPlayToggleBtn.MouseButton1Click:Connect(function()
+	if not smartPlayState.running then
+		env._smartPlayStart()
+	else
+		smartPlayState.running = false
+		smartPlayStopStory()
+		smartPlayStopRaid()
+		refreshSmartPlayRow()
+	end
+end)
+
+refreshSmartPlayRow()
+endCard()
+local raidHeader = beginCard("RAID")
+
+function addRow(labelText, btnText)
+	local row = styleRow(Instance.new("Frame"))
+	row.Parent = host()
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -84, 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
+	lbl.Text = labelText
+	styleLabel(lbl)
+	lbl.Parent = row
+
+	local btn = stylePill(Instance.new("TextButton"), 64)
+	btn.BackgroundColor3 = UI.select
+	btn.Text = btnText or ""
+	btn.Parent = row
 
 	return lbl, btn
 end
 
 -- boss selector (choose which boss)
 local bossLbl, bossBtn = addRow("RAID BOSS", "")
-bossBtn.Size = UDim2.fromOffset(96, 24)
-bossBtn.Position = UDim2.new(1, -102, 0.5, -12)
-bossLbl.Size = UDim2.new(1, -114, 1, 0)
+bossBtn.Size = UDim2.fromOffset(96, 26)
+bossBtn.Position = UDim2.new(1, -102, 0.5, -13)
+bossLbl.Size = UDim2.new(1, -116, 1, 0)
 local function refreshBossRow()
 	bossBtn.Text = RAID_BOSS_NAMES[raidConfig.bossIndex]
 end
@@ -932,9 +2119,9 @@ refreshLevelRow()
 
 -- auto toggle
 local _, autoBtn = addRow("AUTO RAID", "OFF")
-local function refreshAutoRow()
+function refreshAutoRow()
 	autoBtn.Text = raidConfig.running and "ON" or "OFF"
-	autoBtn.BackgroundColor3 = raidConfig.running and Color3.fromRGB(45, 150, 95) or Color3.fromRGB(75, 75, 90)
+	autoBtn.BackgroundColor3 = raidConfig.running and UI.green or UI.off
 end
 autoBtn.MouseButton1Click:Connect(function()
 	if not raidConfig.running then
@@ -957,6 +2144,960 @@ addActionRow("RAID ONCE", "GO", function()
 	raidOnce(currentRaidCfg())
 end)
 
+endCard()
+end
+beginCard("AUTO STORY")
+
+local STORY_KEYS, STORY_TOTAL
+do
+STORY_KEYS = { "story", "storyHard", "storyNight", "storyAbyss" }
+local STORY_DIFF_NAMES = { "NORMAL", "HARD", "NIGHT", "ABYSS" }
+STORY_TOTAL = 58
+
+local StoryRemote
+local function getStoryRemote()
+	if StoryRemote then
+		return StoryRemote
+	end
+	pcall(function()
+		StoryRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Story", 5)
+	end)
+	return StoryRemote
+end
+
+local storyState = {
+	running = false,
+	runId = 0,
+	diff = 1,
+	stage = nil,
+	inRun = false,
+	status = "off",
+	lastEnd = nil,
+	lastWin = nil,
+	liveStage = nil,
+	liveDiff = nil,
+	endSeq = 0,
+	battleConn = nil,
+}
+
+local function ensureStoryListener()
+	if storyState.battleConn then
+		return
+	end
+	local ok, remote = pcall(function()
+		return ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Battle", 5)
+	end)
+	if not ok or not remote then
+		return
+	end
+	storyState.battleConn = remote.OnClientEvent:Connect(function(evt, payload)
+		if evt == "state" and type(payload) == "table" then
+			if type(payload.story) == "table" then
+				local st = payload.story
+				storyState.inRun = true
+				if tonumber(st.stage) then
+					storyState.liveStage = tonumber(st.stage)
+				end
+				storyState.liveDiff = tonumber(st.diff) or storyState.liveDiff
+			end
+		elseif evt == "storyend" and type(payload) == "table" then
+			storyState.inRun = false
+			storyState.lastEnd = {
+				win = payload.win == true,
+				stage = tonumber(payload.stage) or storyState.liveStage,
+				diff = tonumber(payload.diff) or storyState.liveDiff,
+				stars = tonumber(payload.stars) or 0,
+				wave = tonumber(payload.wave),
+			}
+			storyState.lastWin = payload.win == true
+			storyState.endSeq = storyState.endSeq + 1
+			if env._refreshStoryRow then
+				pcall(env._refreshStoryRow)
+			end
+		elseif evt == "storyauto" and type(payload) == "table" then
+			storyState.serverAuto = true
+		end
+	end)
+end
+
+local function storySnap()
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local ok, s = pcall(env.DataFeed.get)
+		if ok and type(s) == "table" then
+			return s
+		end
+	end
+	return nil
+end
+
+local function storyMaxCleared(di)
+	local snap = storySnap()
+	if snap and type(snap.storyByDiff) == "table" then
+		return tonumber(snap.storyByDiff[di]) or 0
+	end
+	return nil
+end
+
+local function storyCurrentStage(di)
+	local m = storyMaxCleared(di)
+	if m == nil then
+		return 1
+	end
+	local n = m + 1
+	if n > STORY_TOTAL then
+		n = STORY_TOTAL
+	end
+	if n < 1 then
+		n = 1
+	end
+	return n
+end
+
+local function storyRefreshData()
+	if env.DataFeed and type(env.DataFeed.refresh) == "function" then
+		pcall(env.DataFeed.refresh)
+	end
+end
+
+local function storyStart(stage, diff)
+	local remote = getStoryRemote()
+	if not remote then
+		return nil, "Story remote not found"
+	end
+	local ok, res = pcall(function()
+		return remote:InvokeServer("start", stage, diff)
+	end)
+	if not ok then
+		return nil, tostring(res)
+	end
+	return res, nil
+end
+
+local function autoStoryLoop(myId)
+	ensureStoryListener()
+	if type(setRaidAuto) == "function" then
+		pcall(function()
+			local remote = getSettingRemote()
+			if remote then
+				remote:FireServer("storyAuto", false)
+			end
+		end)
+	end
+	storyRefreshData()
+	task.wait(0.7)
+	local di = storyState.diff
+	if storyState.stage == nil then
+		storyState.stage = storyCurrentStage(di)
+	end
+	logEvent(string.format("Story auto ON: diff=%s start S%d (cleared=%s)", STORY_DIFF_NAMES[di] or tostring(di), storyState.stage, tostring(storyMaxCleared(di))))
+	while storyState.running and storyState.runId == myId do
+		ensureStoryListener()
+		local diff = storyState.diff
+		local stage = storyState.stage or storyCurrentStage(diff)
+		storyState.liveStage = stage
+		storyState.liveDiff = diff
+		storyState.status = "starting"
+		if env._refreshStoryRow then
+			pcall(env._refreshStoryRow)
+		end
+		local seqBefore = storyState.endSeq
+		local res, err = storyStart(stage, diff)
+		local started = false
+		if err then
+			storyState.status = "start-err"
+			logEvent("Story start error: " .. tostring(err))
+		elseif type(res) == "table" and res.ok then
+			started = true
+			storyState.stage = tonumber(res.stage) or stage
+			storyState.liveStage = storyState.stage
+			storyState.liveDiff = tonumber(res.diff) or diff
+			storyState.status = "fighting"
+			env._storyBlockedByRaid = false
+			logEvent(string.format("Story start S%d [%s] ok", storyState.stage, STORY_DIFF_NAMES[diff] or tostring(diff)))
+		else
+			local why = type(res) == "table" and tostring(res.msg or res.err or ("ok=" .. tostring(res.ok))) or tostring(res)
+			storyState.status = "start-failed"
+			logEvent("Story start failed S" .. tostring(stage) .. ": " .. why)
+			if string.find(string.lower(why), "raid", 1, true) then
+				env._storyBlockedByRaid = true
+			end
+		end
+		if env._refreshStoryRow then
+			pcall(env._refreshStoryRow)
+		end
+		if started then
+			local waitStart = os.clock()
+			local timeout = 200
+			local ended = false
+			while storyState.running and storyState.runId == myId do
+				if storyState.endSeq > seqBefore then
+					ended = true
+					break
+				end
+				if os.clock() - waitStart > timeout then
+					break
+				end
+				task.wait(0.25)
+			end
+			if not (storyState.running and storyState.runId == myId) then
+				break
+			end
+			if ended then
+				local e = storyState.lastEnd or {}
+				local played = tonumber(e.stage) or storyState.stage or stage
+				if e.win then
+					local nxt = played + 1
+					if nxt > STORY_TOTAL then
+						nxt = STORY_TOTAL
+					end
+					storyState.stage = nxt
+					storyState.status = "won"
+					logEvent(string.format("Story WIN S%d (%d stars) -> next S%d", played, tonumber(e.stars) or 0, nxt))
+				else
+					local prev = played - 1
+					if prev < 1 then
+						prev = 1
+					end
+					storyState.stage = prev
+					storyState.status = "lost"
+					logEvent(string.format("Story LOSE S%d -> fallback S%d", played, prev))
+				end
+			else
+				storyState.status = "timeout"
+				logEvent("Story timeout at S" .. tostring(stage) .. " -> retry")
+			end
+		else
+			task.wait(2)
+		end
+		if env._refreshStoryRow then
+			pcall(env._refreshStoryRow)
+		end
+		local w = 0
+		while storyState.running and storyState.runId == myId and w < 1.5 do
+			task.wait(0.25)
+			w = w + 0.25
+		end
+	end
+	storyState.running = false
+	storyState.status = "off"
+	storyState.inRun = false
+	if env._refreshStoryRow then
+		pcall(env._refreshStoryRow)
+	end
+	print("[PassUnlocker] Auto Story stopped")
+end
+
+local storyInfoBtn
+local storyDiffBtn
+local storyToggleBtn
+
+local function refreshStoryRow()
+	local di = storyState.diff
+	local stage = storyState.stage
+	if stage == nil then
+		stage = storyCurrentStage(di)
+		storyState.stage = stage
+	end
+	local nm = STORY_DIFF_NAMES[di] or tostring(di)
+	if storyDiffBtn then
+		storyDiffBtn.Text = nm
+	end
+	if storyInfoBtn then
+		if storyState.running then
+			local st = storyState.status or "run"
+			storyInfoBtn.Text = "S" .. tostring(stage) .. " " .. string.upper(tostring(st))
+			if st == "fighting" then
+				storyInfoBtn.BackgroundColor3 = UI.select
+			elseif st == "won" then
+				storyInfoBtn.BackgroundColor3 = UI.green
+			elseif st == "lost" or st == "start-failed" or st == "start-err" or st == "timeout" then
+				storyInfoBtn.BackgroundColor3 = UI.danger
+			else
+				storyInfoBtn.BackgroundColor3 = UI.accent
+			end
+		else
+			storyInfoBtn.Text = "S" .. tostring(stage) .. " IDLE"
+			storyInfoBtn.BackgroundColor3 = UI.off
+		end
+	end
+	if storyToggleBtn then
+		storyToggleBtn.Text = storyState.running and "ON" or "OFF"
+		storyToggleBtn.BackgroundColor3 = storyState.running and UI.green or UI.off
+	end
+end
+env._refreshStoryRow = refreshStoryRow
+
+local storyInfoLbl, storyInfoB = addRow("STORY: STAGE / STATUS", "S1 IDLE")
+storyInfoBtn = storyInfoB
+storyInfoBtn.Size = UDim2.fromOffset(104, 26)
+storyInfoBtn.Position = UDim2.new(1, -110, 0.5, -13)
+storyInfoBtn.TextSize = 10
+storyInfoLbl.Size = UDim2.new(1, -120, 1, 0)
+
+local storyDiffLbl, storyDiffB = addRow("STORY DIFFICULTY", "NORMAL")
+storyDiffBtn = storyDiffB
+storyDiffBtn.MouseButton1Click:Connect(function()
+	if storyState.running then
+		logEvent("Story: turn off before changing difficulty")
+		return
+	end
+	storyState.diff = (storyState.diff % #STORY_DIFF_NAMES) + 1
+	storyState.stage = nil
+	refreshStoryRow()
+	logEvent("Story: difficulty = " .. tostring(STORY_DIFF_NAMES[storyState.diff]))
+end)
+
+local storyTogLbl, storyTogB = addRow("AUTO STORY (WIN next / LOSE prev)", "OFF")
+storyToggleBtn = storyTogB
+storyToggleBtn.MouseButton1Click:Connect(function()
+	if not storyState.running then
+		ensureStoryListener()
+		storyState.running = true
+		storyState.runId = storyState.runId + 1
+		storyState.stage = nil
+		storyState.status = "starting"
+		local myId = storyState.runId
+		refreshStoryRow()
+		task.spawn(function()
+			autoStoryLoop(myId)
+		end)
+	else
+		storyState.running = false
+		refreshStoryRow()
+	end
+end)
+refreshStoryRow()
+endCard()
+
+env._storyIsRunning = function()
+	return storyState.running == true
+end
+env._storyStart = function()
+	if storyState.running then
+		return false
+	end
+	ensureStoryListener()
+	storyState.running = true
+	storyState.runId = storyState.runId + 1
+	storyState.stage = nil
+	storyState.status = "starting"
+	local myId = storyState.runId
+	refreshStoryRow()
+	task.spawn(function()
+		autoStoryLoop(myId)
+	end)
+	return true
+end
+env._storyStop = function()
+	if storyState.running then
+		storyState.running = false
+		refreshStoryRow()
+	end
+end
+end
+
+-- ===== Data Feed (Client.PlayerData.Get ในเธรดแยก) =====
+-- NOTE: require/เรียกฟังก์ชันของ PlayerData ทำใน worker thread แยกเท่านั้น
+-- เธรด UI/main อ่านแค่ค่าที่คัดลอกเป็น plain table/string เพื่อเลี่ยง capability taint
+local feedDataNow, requestFreeze
+do
+local freezeState = {
+	running = false,
+	request = nil,
+	pendingTarget = nil,
+	active = false,
+	target = nil,
+	serverGems = nil,
+	appliedGems = nil,
+	error = nil,
+}
+
+local dataFeedState = {
+	running = CONFIG.dataFeed ~= false,
+	interval = CONFIG.dataFeedInterval or 5,
+}
+local dataFeedSnapshot
+local dataFeedForce = false
+local dataFeedNextAt = 0
+local dataFeedWorkerStarted = false
+
+local function buildDataSnapshot(raw)
+	local snap = {
+		gems = 0,
+		serverGems = 0,
+		level = 0,
+		mythicPity = 0,
+		passes = "0/0",
+		storyByDiff = {},
+		storyMax = 0,
+		storyNext = 1,
+		unitCount = 0,
+	}
+	if type(raw) ~= "table" then
+		return snap
+	end
+	local okG, gems = pcall(function()
+		return raw.gems
+	end)
+	if okG then
+		snap.gems = tonumber(gems) or 0
+	end
+	local okL, lvl = pcall(function()
+		return raw.level
+	end)
+	if okL then
+		snap.level = tonumber(lvl) or 0
+	end
+	local okP, pity = pcall(function()
+		return raw.pity
+	end)
+	if okP and type(pity) == "table" then
+		local okPM, pm = pcall(function()
+			return pity.mythic
+		end)
+		if okPM then
+			snap.mythicPity = tonumber(pm) or 0
+		end
+	end
+	local storyByDiff = {}
+	for di = 1, #STORY_KEYS do
+		local maxCleared = 0
+		local okS, tbl = pcall(function()
+			return raw[STORY_KEYS[di]]
+		end)
+		if okS and type(tbl) == "table" then
+			pcall(function()
+				for k, v in pairs(tbl) do
+					local idx = tonumber(k)
+					local st = tonumber(v) or 0
+					if idx and idx <= 80 and st > 0 and idx > maxCleared then
+						maxCleared = idx
+					end
+				end
+			end)
+		end
+		storyByDiff[di] = maxCleared
+	end
+	snap.storyByDiff = storyByDiff
+	snap.storyMax = storyByDiff[1] or 0
+	snap.storyNext = math.min((storyByDiff[1] or 0) + 1, STORY_TOTAL)
+	local okO, passOwn = pcall(function()
+		return raw.passOwn
+	end)
+	if okO and type(passOwn) == "table" then
+		local own, total = 0, 0
+		pcall(function()
+			for _, v in pairs(passOwn) do
+				total = total + 1
+				if v then
+					own = own + 1
+				end
+			end
+		end)
+		snap.passes = tostring(own) .. "/" .. tostring(total)
+	end
+	if type(CONFIG.stopWhenOwned) == "string" and CONFIG.stopWhenOwned ~= "" then
+		local okOwn, owned = pcall(function()
+			return raw.owned
+		end)
+		if okOwn and type(owned) == "table" then
+			local okHas, has = pcall(function()
+				return owned[CONFIG.stopWhenOwned]
+			end)
+			snap.ownedTarget = okHas and has ~= nil and has ~= false
+			snap.ownedKey = CONFIG.stopWhenOwned
+		end
+	end
+	local okU, ownedT = pcall(function()
+		return raw.owned
+	end)
+	if okU and type(ownedT) == "table" then
+		local n = 0
+		pcall(function()
+			for k, v in pairs(ownedT) do
+				if type(k) == "string" and v ~= nil and v ~= false then
+					n = n + 1
+				end
+			end
+		end)
+		snap.unitCount = n
+	end
+	return snap
+end
+
+local function startDataFeedWorker()
+	if dataFeedWorkerStarted then
+		return
+	end
+	dataFeedWorkerStarted = true
+	task.spawn(function()
+		local ok, pd = pcall(function()
+			local mod = ReplicatedStorage:WaitForChild("Client", 5):WaitForChild("PlayerData", 5)
+			return require(mod)
+		end)
+		if not ok or type(pd) ~= "table" then
+			warn("[PassUnlocker] Data feed: PlayerData load failed: " .. tostring(pd))
+			return
+		end
+		local view
+		local okV, v = pcall(pd.Get)
+		if okV and type(v) == "table" then
+			view = v
+		end
+		local handle
+		local okH, h = pcall(pd.Handle)
+		if okH and type(h) == "table" then
+			handle = h
+		end
+		local baseMt = nil
+		local frozenMt = nil
+		local frozenTarget = nil
+
+		local function readServerGems()
+			if handle and type(handle.Data) == "table" then
+				local okS, g = pcall(function()
+					return handle.Data.gems
+				end)
+				if okS then
+					return tonumber(g)
+				end
+			end
+			return nil
+		end
+
+		local function applyFreeze()
+			if not view or not freezeState.active then
+				return
+			end
+			if frozenMt and getmetatable(view) ~= frozenMt then
+				pcall(setmetatable, view, frozenMt)
+			end
+			if rawget(view, "gems") ~= nil then
+				pcall(rawset, view, "gems", nil)
+			end
+			freezeState.appliedGems = frozenTarget
+			local srv = readServerGems()
+			if srv ~= nil then
+				freezeState.serverGems = srv
+			end
+		end
+
+		local function freezeNow(target)
+			if not view then
+				freezeState.error = "PlayerData.Get() not ready"
+				return
+			end
+			local t = tonumber(target)
+			if t == nil then
+				t = readServerGems()
+				if t == nil then
+					local okG, g = pcall(function()
+						return rawget(view, "gems")
+					end)
+					if okG then
+						t = tonumber(g)
+					end
+				end
+			end
+			if t == nil then
+				freezeState.error = "no gems value"
+				return
+			end
+			frozenTarget = t
+			freezeState.target = t
+			if baseMt == nil then
+				baseMt = getmetatable(view) or false
+			end
+			if not frozenMt then
+				local origIndex = nil
+				local origNewIndex = nil
+				if baseMt then
+					origIndex = baseMt.__index
+					origNewIndex = baseMt.__newindex
+				end
+				frozenMt = {}
+				frozenMt.__index = function(tbl, key)
+					if key == "gems" then
+						return frozenTarget
+					end
+					if type(origIndex) == "function" then
+						return origIndex(tbl, key)
+					elseif type(origIndex) == "table" then
+						return origIndex[key]
+					end
+					return nil
+				end
+				frozenMt.__newindex = function(tbl, key, value)
+					if key == "gems" then
+						return
+					end
+					if type(origNewIndex) == "function" then
+						origNewIndex(tbl, key, value)
+					else
+						rawset(tbl, key, value)
+					end
+				end
+			end
+			freezeState.error = nil
+			freezeState.active = true
+			applyFreeze()
+			print("[PassUnlocker] Data freeze ON: local gems=" .. tostring(t) .. " server=" .. tostring(readServerGems()))
+		end
+
+		local function unfreezeNow()
+			local srv = readServerGems()
+			if view then
+				local prevMt = baseMt
+				if prevMt == false then
+					prevMt = nil
+				end
+				pcall(setmetatable, view, prevMt)
+				local g = srv
+				if g == nil then
+					local okG, cur = pcall(function()
+						return rawget(view, "gems")
+					end)
+					if okG then
+						g = tonumber(cur)
+					end
+				end
+				if g ~= nil then
+					pcall(rawset, view, "gems", g)
+				end
+				print("[PassUnlocker] Data freeze OFF: restored gems=" .. tostring(g))
+			end
+			freezeState.active = false
+			freezeState.target = nil
+			frozenTarget = nil
+			freezeState.appliedGems = nil
+			freezeState.serverGems = srv
+		end
+
+		if type(pd.Changed) == "function" then
+			pcall(pd.Changed, function()
+				if freezeState.active then
+					applyFreeze()
+				end
+			end)
+		end
+
+		while true do
+			if freezeState.request == "freeze" then
+				freezeState.request = nil
+				local t = freezeState.pendingTarget
+				freezeState.pendingTarget = nil
+				freezeNow(t)
+			elseif freezeState.request == "unfreeze" then
+				freezeState.request = nil
+				unfreezeNow()
+			end
+			if freezeState.active then
+				applyFreeze()
+			end
+			local now = os.clock()
+			if dataFeedForce or (dataFeedState.running and now >= dataFeedNextAt) then
+				dataFeedForce = false
+				dataFeedNextAt = now + (dataFeedState.interval or 5)
+				local okG, raw = pcall(pd.Get)
+				if okG then
+					local snap = buildDataSnapshot(raw)
+					local srv = readServerGems()
+					if srv ~= nil then
+						snap.serverGems = srv
+					end
+					snap.frozen = freezeState.active
+					snap.frozenGems = freezeState.target
+					dataFeedSnapshot = snap
+				else
+					warn("[PassUnlocker] Data feed: Get() failed: " .. tostring(raw))
+				end
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+
+function feedDataNow()
+	dataFeedForce = true
+	startDataFeedWorker()
+	return dataFeedSnapshot
+end
+
+env.DataFeed = {
+	refresh = feedDataNow,
+	get = function()
+		return dataFeedSnapshot
+	end,
+}
+
+function requestFreeze(target)
+	freezeState.pendingTarget = target
+	freezeState.request = "freeze"
+	freezeState.running = true
+	startDataFeedWorker()
+	feedDataNow()
+end
+
+local function requestUnfreeze()
+	freezeState.pendingTarget = nil
+	freezeState.request = "unfreeze"
+	freezeState.running = false
+	startDataFeedWorker()
+	feedDataNow()
+end
+
+env.DataFreeze = {
+	freeze = requestFreeze,
+	unfreeze = requestUnfreeze,
+	get = function()
+		return {
+			active = freezeState.active,
+			gems = freezeState.target,
+			serverGems = freezeState.serverGems,
+		}
+	end,
+}
+
+currentPage = pages.data
+local dataHeader = beginCard("DATA FEED")
+
+local dataFeedBtn = addActionRow("AUTO DATA FEED (ทุก " .. dataFeedState.interval .. " วิ)", "OFF", function() end)
+local function refreshDataFeedRow()
+	dataFeedBtn.Text = dataFeedState.running and "ON" or "OFF"
+	dataFeedBtn.BackgroundColor3 = dataFeedState.running and UI.green or UI.off
+end
+dataFeedBtn.MouseButton1Click:Connect(function()
+	dataFeedState.running = not dataFeedState.running
+	if dataFeedState.running then
+		feedDataNow()
+	end
+	refreshDataFeedRow()
+end)
+refreshDataFeedRow()
+
+local snapRow = styleRow(Instance.new("Frame"))
+snapRow.Parent = host()
+
+local snapLbl = Instance.new("TextLabel")
+snapLbl.Size = UDim2.new(1, -24, 1, 0)
+snapLbl.Position = UDim2.fromOffset(12, 0)
+snapLbl.Text = "gems=- lv=- u=- pity=- pass=-"
+styleLabel(snapLbl)
+snapLbl.TextColor3 = Color3.fromRGB(196, 214, 255)
+snapLbl.Parent = snapRow
+
+local lastSnapshot
+local function refreshSnapLabel()
+	if dataFeedSnapshot == lastSnapshot then
+		return
+	end
+	lastSnapshot = dataFeedSnapshot
+	if not dataFeedSnapshot then
+		snapLbl.Text = "gems=- lv=- u=- pity=- pass=- (loading...)"
+	else
+		snapLbl.Text = string.format(
+			"gems=%d lv=%d u=%d pity=%d pass=%s",
+			dataFeedSnapshot.gems,
+			dataFeedSnapshot.level,
+			dataFeedSnapshot.unitCount or 0,
+			dataFeedSnapshot.mythicPity,
+			dataFeedSnapshot.passes
+		)
+	end
+end
+
+task.spawn(function()
+	while true do
+		refreshSnapLabel()
+		task.wait(0.5)
+	end
+end)
+
+addActionRow("FEED DATA NOW", "GO", function()
+	feedDataNow()
+end)
+
+-- ===== Data Freeze UI (local-only gems lock) =====
+local freezeRow = styleRow(Instance.new("Frame"))
+freezeRow.Parent = host()
+
+local freezeLbl = Instance.new("TextLabel")
+freezeLbl.Size = UDim2.new(1, -170, 1, 0)
+freezeLbl.Position = UDim2.fromOffset(12, 0)
+freezeLbl.Text = "FREEZE GEMS"
+styleLabel(freezeLbl)
+freezeLbl.Parent = freezeRow
+
+local freezeInput = Instance.new("TextBox")
+freezeInput.Size = UDim2.fromOffset(84, 26)
+freezeInput.Position = UDim2.new(1, -158, 0.5, -13)
+freezeInput.BackgroundColor3 = Color3.fromRGB(22, 18, 40)
+freezeInput.BorderSizePixel = 0
+freezeInput.Text = ""
+freezeInput.PlaceholderText = "gems"
+freezeInput.PlaceholderColor3 = Color3.fromRGB(130, 120, 165)
+freezeInput.TextColor3 = Color3.fromRGB(240, 236, 252)
+freezeInput.TextSize = 12
+freezeInput.Font = Enum.Font.GothamMedium
+freezeInput.ClearTextOnFocus = false
+freezeInput.Parent = freezeRow
+Instance.new("UICorner", freezeInput).CornerRadius = UDim.new(0, 8)
+
+local freezeBtn = stylePill(Instance.new("TextButton"), 64)
+freezeBtn.Text = "OFF"
+freezeBtn.Parent = freezeRow
+
+local freezeStatus = Instance.new("TextLabel")
+freezeStatus.Size = UDim2.new(1, -8, 0, 18)
+freezeStatus.BackgroundTransparency = 1
+freezeStatus.Text = "freeze OFF (local only - resets on rejoin)"
+freezeStatus.TextColor3 = UI.muted
+freezeStatus.TextSize = 10
+freezeStatus.Font = Enum.Font.GothamMedium
+freezeStatus.TextXAlignment = Enum.TextXAlignment.Left
+freezeStatus.Parent = host()
+
+local function refreshFreezeUI()
+	local active = freezeState.active
+	freezeBtn.Text = active and "ON" or "OFF"
+	if freezeState.request == "freeze" then
+		freezeBtn.Text = "..."
+	end
+	freezeBtn.BackgroundColor3 = active and UI.green or UI.off
+	if active then
+		local srv = freezeState.serverGems
+		if srv == nil and dataFeedSnapshot then
+			srv = dataFeedSnapshot.serverGems
+		end
+		freezeStatus.Text = string.format(
+			"freeze ON: local=%s server=%s (local only - resets on rejoin)",
+			tostring(freezeState.target or "?"),
+			tostring(srv or "?")
+		)
+	else
+		local sg = dataFeedSnapshot and dataFeedSnapshot.serverGems
+		freezeStatus.Text = "freeze OFF (local only - resets on rejoin)" .. (sg and (" server=" .. tostring(sg)) or "")
+	end
+end
+
+freezeBtn.MouseButton1Click:Connect(function()
+	if freezeState.request ~= nil then
+		return
+	end
+	if freezeState.active then
+		requestUnfreeze()
+	else
+		local txt = string.gsub(freezeInput.Text or "", "[,_%s]", "")
+		local num = tonumber(txt)
+		if num == nil or num < 0 then
+			num = nil
+		end
+		requestFreeze(num)
+	end
+	refreshFreezeUI()
+end)
+
+task.spawn(function()
+	while true do
+		refreshFreezeUI()
+		task.wait(0.25)
+	end
+end)
+refreshFreezeUI()
+end
+
+-- ===== Auto Settings Preset =====
+do
+local function applySettingsPreset()
+	local preset = {
+		skipSummon = true,
+		hideSummon = true,
+		sbAuto = true,
+		sbIgnore = false,
+		rushAuto = true,
+		tipInf = true,
+	}
+	local applied = 0
+	for k, v in pairs(preset) do
+		if fireOpt(k, v) then
+			applied = applied + 1
+		end
+	end
+	print("[PassUnlocker] Settings preset applied (" .. tostring(applied) .. ")")
+	return applied
+end
+
+env.ApplySettingsPreset = applySettingsPreset
+
+addActionRow("APPLY SETTINGS PRESET", "GO", function()
+	applySettingsPreset()
+end)
+
+-- ===== Auto Resync =====
+local resyncState = {
+	running = CONFIG.autoResync == true,
+	interval = tonumber(CONFIG.autoResyncInterval) or 60,
+	last = 0,
+}
+
+local function doResync()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local r = remotes and remotes:FindFirstChild("Resync")
+	if r and r:IsA("RemoteEvent") then
+		local ok, err = pcall(function()
+			r:FireServer()
+		end)
+		if ok then
+			print("[PassUnlocker] Resync sent")
+		else
+			warn("[PassUnlocker] Resync failed: " .. tostring(err))
+		end
+		return ok
+	end
+	return false
+end
+
+env.DoResync = doResync
+
+local resyncBtn = addActionRow("AUTO RESYNC (every " .. tostring(resyncState.interval) .. "s)", "OFF", function() end)
+local function refreshResyncRow()
+	resyncBtn.Text = resyncState.running and "ON" or "OFF"
+	resyncBtn.BackgroundColor3 = resyncState.running and UI.green or UI.off
+end
+resyncBtn.MouseButton1Click:Connect(function()
+	resyncState.running = not resyncState.running
+	if resyncState.running then
+		resyncState.last = os.clock()
+	end
+	refreshResyncRow()
+end)
+refreshResyncRow()
+
+task.spawn(function()
+	while true do
+		if resyncState.running and os.clock() - resyncState.last >= resyncState.interval then
+			resyncState.last = os.clock()
+			doResync()
+		end
+		task.wait(1)
+	end
+end)
+
+
+-- ===== Rejoin / เข้าห้องใหม่ (Teleport ไปเซิร์ฟเวอร์ใหม่) =====
+local function rejoinNewRoom()
+	local ok, err = pcall(function()
+		TeleportService:Teleport(game.PlaceId, Players.LocalPlayer)
+	end)
+	print("[PassUnlocker] Rejoin new room: ok=" .. tostring(ok) .. " err=" .. tostring(err))
+	return ok, err
+end
+env.RejoinNewRoom = rejoinNewRoom
+
+addActionRow("เข้าห้องใหม่ (REJOIN NEW SERVER)", "GO", function()
+	rejoinNewRoom()
+end)
+
 unlockAllBtn.MouseButton1Click:Connect(function()
 	for _, pass in ipairs(passList) do
 		env._UnlockedPasses[pass.key] = true
@@ -975,7 +3116,7 @@ local minimized = false
 minBtn.MouseButton1Click:Connect(function()
 	minimized = not minimized
 	body.Visible = not minimized
-	main.Size = minimized and UDim2.fromOffset(270, 34) or UDim2.fromOffset(270, 355)
+	main.Size = minimized and UDim2.fromOffset(640, 46) or UDim2.fromOffset(640, 392)
 	minBtn.Text = minimized and "+" or "-"
 end)
 
@@ -1081,5 +3222,1014 @@ task.spawn(function()
 		end)
 	end
 
+	-- auto smart play (RAID tab main)
+	if CONFIG.smartPlay then
+		if type(env._smartPlayStart) == "function" then
+			task.spawn(env._smartPlayStart)
+		end
+	end
+
+	-- data feed
+	if CONFIG.dataFeed then
+		feedDataNow()
+	end
+
+	-- data freeze
+	if CONFIG.dataFreeze then
+		local startupTarget = tonumber(CONFIG.freezeGemsValue)
+		if startupTarget ~= nil and startupTarget <= 0 then
+			startupTarget = nil
+		end
+		requestFreeze(startupTarget)
+	end
+
+	-- settings preset
+	if CONFIG.autoSettingsPreset then
+		applySettingsPreset()
+	end
+
 	print("[PassUnlocker] CONFIG loaded")
+end)
+
+-- ===== Auto-dump Client sources once (for protocol extraction) =====
+task.spawn(function()
+	task.wait(4)
+	if type(writefile) ~= "function" then
+		return
+	end
+	local done = false
+	if type(isfile) == "function" then
+		local okD, has = pcall(isfile, "csrc_done.txt")
+		done = okD and has == true
+	end
+	if done then
+		return
+	end
+	local decomp = nil
+	if type(decompile) == "function" then
+		decomp = decompile
+	end
+	if not decomp then
+		return
+	end
+	pcall(function()
+		makefolder("csrc")
+	end)
+	local function safeName(s)
+		return (tostring(s):gsub("[^%w_]", "_"))
+	end
+	local count = 0
+	local function dump(inst, fname)
+		local okSrc, src = pcall(decomp, inst)
+		if okSrc and type(src) == "string" then
+			pcall(writefile, "csrc/" .. fname .. ".lua", src)
+			count = count + 1
+		end
+	end
+	local rs = ReplicatedStorage:FindFirstChild("Client")
+	if rs then
+		for _, ch in ipairs(rs:GetChildren()) do
+			if ch:IsA("ModuleScript") then
+				dump(ch, "C_" .. safeName(ch.Name))
+			end
+		end
+	end
+	local plr = Players.LocalPlayer
+	local ps = plr and plr:FindFirstChild("PlayerScripts")
+	if ps then
+		for _, ch in ipairs(ps:GetChildren()) do
+			if ch:IsA("LocalScript") or ch:IsA("ModuleScript") then
+				dump(ch, "PS_" .. safeName(ch.Name))
+			end
+		end
+	end
+	pcall(writefile, "csrc_done.txt", "count=" .. tostring(count))
+	print("[PassUnlocker] Client source dump done: " .. tostring(count))
+end)
+end
+
+local p5maxRarity, p5state
+do
+-- ============================================================
+--  PATCH5: AUTO TEAM (BASE STATS) / TEAM GEAR / TEAM LEVEL /
+--          TEAM AWAKEN / TEAM CREST ROLL
+-- ============================================================
+p5state = {
+	team = CONFIG.autoTeamBase == true,
+	gear = CONFIG.autoGearTeam == true,
+	upgrade = CONFIG.autoUpgradeWornGear == true,
+	level = CONFIG.autoLevelTeam == true,
+	awaken = CONFIG.autoAwakenTeam == true,
+	crest = CONFIG.autoCrestTeam == true,
+	force = (CONFIG.autoTeamBase == true or CONFIG.autoGearTeam == true or CONFIG.autoUpgradeWornGear == true or CONFIG.autoLevelTeam == true or CONFIG.autoAwakenTeam == true or CONFIG.autoCrestTeam == true),
+}
+p5maxRarity = 5
+
+endCard()
+currentPage = pages.auto
+local p5Header = beginCard("AUTO MAINTENANCE")
+
+local p5Refresh = {}
+local function addP5Toggle(labelText, key)
+	local btn = addActionRow(labelText, "OFF", function() end)
+	local function refresh()
+		local on = p5state[key] == true
+		btn.Text = on and "ON" or "OFF"
+		btn.BackgroundColor3 = on and UI.green or UI.off
+	end
+	btn.MouseButton1Click:Connect(function()
+		p5state[key] = not (p5state[key] == true)
+		if p5state[key] then
+			p5state.force = true
+		end
+		refresh()
+	end)
+	refresh()
+	p5Refresh[#p5Refresh + 1] = refresh
+end
+
+addP5Toggle("AUTO TEAM: BEST BASE STATS", "team")
+addP5Toggle("AUTO GEAR: BEST (equipped team)", "gear")
+addP5Toggle("AUTO UPGRADE: WORN GEAR (team)", "upgrade")
+addP5Toggle("AUTO LEVEL: SCROLLS (team)", "level")
+addP5Toggle("AUTO AWAKEN (team)", "awaken")
+addP5Toggle("AUTO CREST ROLL (team)", "crest")
+
+local p5RarityBtn
+p5RarityBtn = addActionRow("CREST: ROLL UNTIL RARITY", tostring(CONFIG.crestMinRarity or 4), function()
+	local r = tonumber(CONFIG.crestMinRarity) or 4
+	r = r + 1
+	if r > p5maxRarity then
+		r = 2
+	end
+	CONFIG.crestMinRarity = r
+	p5RarityBtn.Text = tostring(r)
+	p5log("Crest minimum rarity = " .. tostring(r))
+end)
+
+addActionRow("RUN TEAM / GEAR / LEVEL / AWAKEN NOW", "GO", function()
+	p5state.force = true
+	p5log("Maintenance forced")
+end)
+endCard()
+
+task.spawn(function()
+	while true do
+		for _, f in ipairs(p5Refresh) do
+			pcall(f)
+		end
+		task.wait(0.5)
+	end
+end)
+end
+
+-- worker: tainted thread, NO Instance writes
+task.spawn(function()
+	local PD, Defs, Meta, Equip, Crests
+	if type(defs) == "table" then
+		Defs = defs
+	end
+	do
+		local ok, m = pcall(function()
+			return require(ReplicatedStorage:WaitForChild("Client", 10):WaitForChild("PlayerData", 10))
+		end)
+		if ok and type(m) == "table" then
+			PD = m
+		end
+	end
+	local shared = ReplicatedStorage:FindFirstChild("Shared")
+	local loaded = {}
+	local loadErr = ""
+	local function loadMod(name)
+		if loaded[name] ~= nil then
+			return loaded[name] or nil
+		end
+		if not shared then
+			shared = ReplicatedStorage:FindFirstChild("Shared")
+		end
+		if not shared then
+			loaded[name] = false
+			loadErr = loadErr .. name .. ":noShared;"
+			return nil
+		end
+		local ok, m = pcall(function()
+			local inst = shared:FindFirstChild(name)
+			if not inst then
+				return nil
+			end
+			return require(inst)
+		end)
+		if ok and type(m) == "table" then
+			loaded[name] = m
+			return m
+		end
+		loadErr = loadErr .. name .. ":" .. tostring(m) .. ";"
+		return nil
+	end
+
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local function getRemote(name)
+		if not remotes then
+			remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		end
+		if not remotes then
+			return nil
+		end
+		return remotes:FindFirstChild(name)
+	end
+
+	local function call(name, ...)
+		local args = table.pack(...)
+		local rem = getRemote(name)
+		if not rem then
+			return nil, "no remote " .. tostring(name)
+		end
+		local ok, a = pcall(function()
+			return rem:InvokeServer(table.unpack(args, 1, args.n))
+		end)
+		if not ok then
+			return nil, tostring(a)
+		end
+		return a
+	end
+
+	local function fire(name, ...)
+		local args = table.pack(...)
+		local rem = getRemote(name)
+		if not rem then
+			return false, "no remote " .. tostring(name)
+		end
+		local ok, err = pcall(function()
+			rem:FireServer(table.unpack(args, 1, args.n))
+		end)
+		if not ok then
+			return false, tostring(err)
+		end
+		return true
+	end
+
+	local function getData()
+		if PD ~= nil and type(PD.Get) == "function" then
+			local ok, d = pcall(PD.Get)
+			if ok and type(d) == "table" then
+				return d
+			end
+		end
+		return nil
+	end
+
+	local function fmt(r, err)
+		if err then
+			return "ERR " .. tostring(err)
+		end
+		if type(r) ~= "table" then
+			return tostring(r)
+		end
+		local parts = {}
+		for _, k in ipairs({ "ok", "msg", "lv", "levels", "used", "hit", "out", "crest", "pending", "old" }) do
+			if r[k] ~= nil then
+				parts[#parts + 1] = tostring(k) .. "=" .. tostring(r[k])
+			end
+		end
+		return table.concat(parts, " ")
+	end
+
+	local function ownedKeys(data)
+		local keys = {}
+		local owned = data.owned
+		if type(owned) ~= "table" then
+			return keys
+		end
+		Defs = Defs or loadMod("Defs")
+		local chars = Defs and Defs.Chars
+		for k, v in pairs(owned) do
+			if type(k) == "string" then
+				local has = (v ~= nil and v ~= false)
+				if has then
+					if type(chars) ~= "table" then
+						keys[#keys + 1] = k
+					else
+						local def = chars[k]
+						if def == nil or def.test ~= true then
+							keys[#keys + 1] = k
+						end
+					end
+				end
+			end
+		end
+		return keys
+	end
+
+	local function teamKeys(data)
+		local out = {}
+		local seen = {}
+		local team = data.team
+		if type(team) == "table" then
+			for i = 1, #team do
+				local k = team[i]
+				if type(k) == "table" then
+					k = k.key or k.k or k[1]
+				end
+				if type(k) == "string" and k ~= "" and not seen[k] then
+					seen[k] = true
+					out[#out + 1] = k
+				end
+			end
+		end
+		return out
+	end
+
+	local function basePower(data, key)
+		Meta = Meta or loadMod("Meta")
+		Defs = Defs or loadMod("Defs")
+		if Meta ~= nil and type(Meta.FighterStats) == "function" then
+			local bd = {}
+			for k, v in pairs(data) do
+				bd[k] = v
+			end
+			bd.lv = {}
+			bd.lv[key] = 1
+			bd.gear = {}
+			bd.equip = {}
+			bd.pets = {}
+			bd.pet = ""
+			bd.crests = {}
+			bd.evo = {}
+			local ok, st = pcall(Meta.FighterStats, bd, key, false, nil, nil, false)
+			if ok and type(st) == "table" then
+				if type(Meta.Power) == "function" then
+					local okP, pw = pcall(Meta.Power, st)
+					if okP then
+						return tonumber(pw) or 0
+					end
+				end
+				return (tonumber(st.hp) or 0) + (tonumber(st.atk) or 0) * 10
+			end
+		end
+		local def = Defs and Defs.Chars and Defs.Chars[key]
+		if type(def) == "table" then
+			return (tonumber(def.hp) or 0) + (tonumber(def.atk) or 0) * 10
+		end
+		return 0
+	end
+
+	local function bestBaseTeam(data, count)
+		local keys = ownedKeys(data)
+		local scored = {}
+		for _, k in ipairs(keys) do
+			scored[#scored + 1] = { k = k, p = basePower(data, k) }
+		end
+		table.sort(scored, function(a, b)
+			if math.abs(a.p - b.p) > 1e-9 then
+				return a.p > b.p
+			end
+			return tostring(a.k) < tostring(b.k)
+		end)
+		local out = {}
+		local maxN = math.min(tonumber(count) or 4, #scored)
+		for i = 1, maxN do
+			out[i] = scored[i].k
+		end
+		return out, scored
+	end
+
+	local function sameTeam(a, b)
+		if type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then
+			return false
+		end
+		for i = 1, #a do
+			if tostring(a[i]) ~= tostring(b[i]) then
+				return false
+			end
+		end
+		return true
+	end
+
+	local function gearScore(item)
+		if type(item) ~= "table" then
+			return -1
+		end
+		Equip = Equip or loadMod("Equip")
+		local r = tonumber(item.r) or 0
+		local l = tonumber(item.l) or 0
+		local tier = 0
+		local q = 0
+		if Equip ~= nil then
+			if type(Equip.Def) == "function" and type(Equip.Maps) == "table" then
+				local okD, def = pcall(Equip.Def, item.t)
+				if okD and type(def) == "table" and def.map ~= nil then
+					local m = Equip.Maps[def.map]
+					if type(m) == "table" then
+						tier = tonumber(m.tier) or 0
+					end
+				end
+			end
+			if type(Equip.Quality) == "function" then
+				local okQ, v = pcall(Equip.Quality, item)
+				if okQ then
+					q = tonumber(v) or 0
+				end
+			end
+		end
+		return r * 1000000 + tier * 10000 + l * 100 + q
+	end
+
+	local function equipBestGear(data, targets)
+		Equip = Equip or loadMod("Equip")
+		Meta = Meta or loadMod("Meta")
+		Defs = Defs or loadMod("Defs")
+		if type(data.gear) ~= "table" then
+			return 0, "no gear bag"
+		end
+		local gear = data.gear
+		local teamSet = {}
+		for _, k in ipairs(targets) do
+			teamSet[k] = true
+		end
+		local slotsMax = tonumber(CONFIG.gearSlots) or 2
+		local worn = {}
+		if type(data.equip) == "table" then
+			for key, slots in pairs(data.equip) do
+				if type(slots) == "table" then
+					for slot, id in pairs(slots) do
+						if type(id) == "string" and id ~= "" then
+							worn[id] = key
+						end
+					end
+				end
+			end
+		end
+		local changed = 0
+		local tries = 0
+		for _, key in ipairs(targets) do
+			local own = type(data.equip) == "table" and data.equip[key] or nil
+			local ownCopy = {}
+			if type(own) == "table" then
+				for slot, id in pairs(own) do
+					if type(id) == "string" and id ~= "" and gear[id] ~= nil then
+						ownCopy[slot] = id
+					end
+				end
+			end
+			local cands = {}
+			for id, item in pairs(gear) do
+				if type(id) == "string" and type(item) == "table" then
+					local owner = worn[id]
+					if owner == nil or owner == key or teamSet[owner] ~= true then
+						cands[#cands + 1] = { id = id, sc = gearScore(item), t = tostring(item.t or id) }
+					end
+				end
+			end
+			table.sort(cands, function(a, b)
+				if a.sc ~= b.sc then
+					return a.sc > b.sc
+				end
+				return a.id < b.id
+			end)
+			local chosen = {}
+			local usedT = {}
+			for _, c in ipairs(cands) do
+				if #chosen >= slotsMax then
+					break
+				end
+				if usedT[c.t] ~= true then
+					usedT[c.t] = true
+					chosen[#chosen + 1] = c.id
+				end
+			end
+			local inChosen = {}
+			for _, id in ipairs(chosen) do
+				inChosen[id] = true
+			end
+			local final = {}
+			local assigned = {}
+			for slot = 1, slotsMax do
+				local cur = ownCopy[slot]
+				if cur ~= nil and inChosen[cur] == true and assigned[cur] ~= true then
+					final[slot] = cur
+					assigned[cur] = true
+				end
+			end
+			local qi = 1
+			for slot = 1, slotsMax do
+				if final[slot] == nil then
+					while qi <= #chosen and assigned[chosen[qi]] == true do
+						qi = qi + 1
+					end
+					if qi <= #chosen then
+						final[slot] = chosen[qi]
+						assigned[chosen[qi]] = true
+					end
+				end
+			end
+			for slot = 1, slotsMax do
+				local want = final[slot]
+				if want ~= nil and want ~= ownCopy[slot] then
+					local r, err = call("Gear", "equip", key, slot, want)
+					tries = tries + 1
+					if err == nil and type(r) == "table" and r.ok then
+						changed = changed + 1
+						ownCopy[slot] = want
+						worn[want] = key
+						task.wait(tonumber(CONFIG.gearEquipDelay) or 0.6)
+					else
+						p5log("Gear equip " .. tostring(key) .. " slot " .. tostring(slot) .. " -> " .. fmt(r, err))
+					end
+					if tries >= 40 then
+						return changed, "try limit"
+					end
+				end
+			end
+		end
+		return changed, nil
+	end
+
+	local function upgradeWornGear(data, targets)
+		Meta = Meta or loadMod("Meta")
+		Defs = Defs or loadMod("Defs")
+		if Meta == nil or type(Meta.UpgradeCost) ~= "function" then
+			return 0, "Meta.UpgradeCost unavailable"
+		end
+		if type(data.equip) ~= "table" or type(data.gear) ~= "table" then
+			return 0, "no gear data"
+		end
+		local maxLevel = tonumber(CONFIG.gearUpgradeMaxLevel) or 10
+		local batch = tonumber(CONFIG.gearUpgradeBatch) or 5
+		local done = 0
+		local ids = {}
+		local seen = {}
+		for _, key in ipairs(targets) do
+			local slots = data.equip[key]
+			if type(slots) == "table" then
+				for _, id in pairs(slots) do
+					if type(id) == "string" and id ~= "" and not seen[id] then
+						seen[id] = true
+						ids[#ids + 1] = id
+					end
+				end
+			end
+		end
+		for _, id in ipairs(ids) do
+			local item = data.gear[id]
+			local used = 0
+			while type(item) == "table" and (tonumber(item.l) or 0) < maxLevel and used < batch do
+				local cost = nil
+				local okC, c = pcall(Meta.UpgradeCost, item)
+				if okC then
+					cost = tonumber(c)
+				end
+				if cost == nil then
+					p5log("Gear upgrade " .. tostring(id) .. ": no cost")
+					break
+				end
+				if (tonumber(data.gems) or 0) < cost then
+					p5log("Gear upgrade paused: need " .. tostring(cost) .. " gems")
+					return done, nil
+				end
+				local r, err = call("Gear", "upgrade", id)
+				used = used + 1
+				if err == nil and type(r) == "table" and r.ok then
+					done = done + 1
+					item.l = (tonumber(item.l) or 0) + 1
+					data.gems = (tonumber(data.gems) or 0) - cost
+					task.wait(tonumber(CONFIG.upgradeDelay) or 0.8)
+				else
+					p5log("Gear upgrade " .. tostring(id) .. " -> " .. fmt(r, err))
+					break
+				end
+			end
+		end
+		return done, nil
+	end
+
+	local function levelTeam(data, targets)
+		Defs = Defs or loadMod("Defs")
+		local scrolls = data.scrolls
+		if type(scrolls) ~= "table" or type(Defs) ~= "table" or type(Defs.LevelOf) ~= "function" then
+			return 0, "no scrolls/Defs.LevelOf"
+		end
+		local order = { "m", "l" }
+		local batch = tonumber(CONFIG.levelBatch) or 25
+		local used = 0
+		for _, key in ipairs(targets) do
+			local okL, lv, cap = pcall(Defs.LevelOf, data, key)
+			lv = okL and tonumber(lv) or nil
+			cap = okL and tonumber(cap) or nil
+			if lv ~= nil and cap ~= nil and lv < cap then
+				local stop = false
+				for _, sid in ipairs(order) do
+					if stop then
+						break
+					end
+					local have = tonumber(scrolls[sid]) or 0
+					if have > 0 then
+						local count = math.min(have, batch)
+						if count > 0 then
+							local r, err = call("Level", "scroll", key, sid, count)
+							if err == nil and type(r) == "table" and r.ok then
+								local n = tonumber(r.used) or count
+								used = used + n
+								if type(r.scrolls) == "table" then
+									for sid2, v in pairs(r.scrolls) do
+										scrolls[sid2] = tonumber(v) or scrolls[sid2]
+									end
+								else
+									scrolls[sid] = math.max(0, have - n)
+								end
+								if type(r.level) == "number" then
+									lv = r.level
+								elseif type(r.lv) == "number" then
+									lv = r.lv
+								end
+								if lv ~= nil and cap ~= nil and lv >= cap then
+									stop = true
+								end
+							else
+								p5log("Level " .. tostring(key) .. " " .. tostring(sid) .. " -> " .. fmt(r, err))
+								stop = true
+							end
+							task.wait(tonumber(CONFIG.levelDelay) or 0.25)
+						end
+					end
+				end
+			end
+		end
+		return used, nil
+	end
+
+	local function awakenTeam(data, targets)
+		Defs = Defs or loadMod("Defs")
+		if type(Defs) ~= "table" or type(Defs.AwakenReq) ~= "function" then
+			return 0, "Defs.AwakenReq unavailable"
+		end
+		local done = 0
+		for _, key in ipairs(targets) do
+			local evo = type(data.evo) == "table" and data.evo[key] == true
+			if not evo then
+				local okR, req = pcall(Defs.AwakenReq, key)
+				local okL, lv = pcall(Defs.LevelOf, data, key)
+				lv = okL and tonumber(lv) or 0
+				if okR and type(req) == "table" and lv >= (tonumber(req.level) or 60) then
+					local medals = type(data.medals) == "table" and (tonumber(data.medals[key]) or 0) or 0
+					local needMedal = tonumber(req.medal) or 0
+					if needMedal > 0 and medals < needMedal then
+						local craftCost = nil
+						if type(Defs.MedalCraftCost) == "function" then
+							local okC, c = pcall(Defs.MedalCraftCost, key)
+							if okC then
+								craftCost = tonumber(c)
+							end
+						end
+						if craftCost ~= nil and (tonumber(data.ore) or 0) >= craftCost then
+							local r, err = call("Evolve", key, "craftmedal")
+							if err == nil and type(r) == "table" and r.ok then
+								p5log("Medal crafted: " .. tostring(key))
+								data.medals = data.medals or {}
+								data.medals[key] = (tonumber(data.medals[key]) or 0) + 1
+								data.ore = (tonumber(data.ore) or 0) - craftCost
+								task.wait(tonumber(CONFIG.awakenDelay) or 2)
+							else
+								p5log("Medal craft " .. tostring(key) .. " -> " .. fmt(r, err))
+							end
+						else
+							p5log("Awaken skip " .. tostring(key) .. ": need medal")
+						end
+					end
+					local can = true
+					if type(Defs.CanAwaken) == "function" then
+						local okCan, c = pcall(Defs.CanAwaken, data, key)
+						can = okCan and c == true
+					end
+					if can then
+						if (tonumber(req.gems) or 0) > 0 and (tonumber(data.gems) or 0) < (tonumber(req.gems) or 0) then
+							p5log("Awaken skip " .. tostring(key) .. ": need gems")
+						else
+							local r, err = call("Evolve", key)
+							if err == nil and type(r) == "table" and r.ok then
+								done = done + 1
+								p5log("Awakened: " .. tostring(key))
+								task.wait(tonumber(CONFIG.awakenDelay) or 2)
+							else
+								p5log("Awaken " .. tostring(key) .. " -> " .. fmt(r, err))
+							end
+						end
+					end
+				end
+			end
+		end
+		return done, nil
+	end
+
+	local crestIndex = 0
+	local function crestRarityOf(id)
+		if Crests ~= nil and type(Crests.Defs) == "table" then
+			local d = Crests.Defs[id]
+			if type(d) == "table" then
+				return tonumber(d.r) or 0
+			end
+		end
+		return 0
+	end
+	local function crestWornId(data, key)
+		if Crests ~= nil and type(Crests.Of) == "function" then
+			local ok, worn = pcall(Crests.Of, data, key)
+			if ok then
+				if type(worn) == "string" and worn ~= "" then
+					return worn
+				end
+			end
+		end
+		return nil
+	end
+	local function crestResolvePending(data, key, newId)
+		local oldId = crestWornId(data, key)
+		local newR = crestRarityOf(newId)
+		local oldR = oldId and crestRarityOf(oldId) or 0
+		local pick
+		if oldId == nil then
+			pick = "replace"
+		elseif newR > oldR then
+			pick = "replace"
+		else
+			pick = "keep"
+		end
+		local rr, rerr = call("Crest", pick)
+		local ok = rerr == nil and type(rr) == "table" and rr.ok
+		p5log("Crest " .. tostring(key) .. " " .. pick .. " new=" .. tostring(newId) .. "(r" .. tostring(newR) .. ") old=" .. tostring(oldId) .. "(r" .. tostring(oldR) .. ")" .. (ok and "" or (" -> " .. fmt(rr, rerr))))
+		return ok
+	end
+	local function doCrestRoll(data)
+		Crests = Crests or loadMod("Crests")
+		Defs = Defs or loadMod("Defs")
+		if type(Crests) == "table" and type(Crests.Rarities) == "table" and #Crests.Rarities >= 2 then
+			p5maxRarity = #Crests.Rarities
+		end
+		local targets = teamKeys(data)
+		if #targets == 0 then
+			local teamSize = tonumber(Defs and Defs.TeamSize) or 4
+			targets = bestBaseTeam(data, teamSize)
+		end
+		if #targets == 0 then
+			p5log("Crest stopped: no fighters")
+			p5state.crest = false
+			return
+		end
+		local pending = data.crestPending
+		if type(pending) == "table" and pending.k ~= nil and pending.c ~= nil then
+			crestResolvePending(data, pending.k, pending.c)
+			return
+		end
+		local tokens = tonumber(data.crestTokens) or 0
+		local cost = tonumber(Crests and Crests.RollCost) or 1
+		if tokens < cost then
+			p5log("Crest stopped: no tokens")
+			p5state.crest = false
+			return
+		end
+		crestIndex = (crestIndex % #targets) + 1
+		local key = targets[crestIndex]
+		local rarity = math.max(2, math.min(p5maxRarity, tonumber(CONFIG.crestMinRarity) or 4))
+		local r, err = call("Crest", "auto", { key, rarity })
+		if err ~= nil or type(r) ~= "table" or not r.ok then
+			p5log("Crest " .. tostring(key) .. " -> " .. fmt(r, err))
+			p5state.crest = false
+			return
+		end
+		local res = r.res
+		if type(res) == "table" then
+			if res.hit then
+				p5log("Crest hit: " .. tostring(key) .. " rarity>=" .. tostring(rarity) .. " id=" .. tostring(res.crest))
+				if res.pending then
+					local oldId = res.old or crestWornId(data, key)
+					local newR = crestRarityOf(res.crest)
+					local oldR = oldId and crestRarityOf(oldId) or 0
+					if oldId == nil or newR > oldR then
+						crestResolvePending(data, key, res.crest)
+					else
+						local rr, rerr = call("Crest", "keep")
+						p5log("Crest keep " .. tostring(key) .. " old=" .. tostring(oldId) .. "(r" .. tostring(oldR) .. ") new=" .. tostring(res.crest) .. "(r" .. tostring(newR) .. ")" .. (rerr == nil and type(rr) == "table" and rr.ok and "" or (" -> " .. fmt(rr, rerr))))
+					end
+				else
+					p5log("Crest equipped on " .. tostring(key))
+				end
+			elseif res.out ~= nil then
+				p5log("Crest stopped: " .. tostring(res.out))
+				p5state.crest = false
+			end
+		end
+	end
+
+	local lastMaint = 0
+	local lastCrest = 0
+	local readyLogged = false
+	local diagLogged = false
+
+	local function maintenance(data)
+		Defs = Defs or loadMod("Defs")
+		local teamSize = tonumber(Defs and Defs.TeamSize) or 4
+		local choseBase = nil
+		if p5state.team == true then
+			local chosen, scored = bestBaseTeam(data, teamSize)
+			choseBase = chosen
+			if #chosen == 0 then
+				p5log("Auto team: no owned fighters")
+			elseif sameTeam(data.team, chosen) then
+				local parts = {}
+				for i = 1, #chosen do
+					parts[i] = tostring(chosen[i]) .. "=" .. tostring(math.floor((tonumber(scored and scored[i] and scored[i].p) or 0) + 0.5))
+				end
+				p5log("Auto team: already best (base) " .. table.concat(parts, ", "))
+			else
+				local ok, err = fire("SetTeam", chosen)
+				if ok then
+					local parts = {}
+					for i = 1, #chosen do
+						parts[i] = tostring(chosen[i]) .. "=" .. tostring(math.floor((tonumber(scored and scored[i] and scored[i].p) or 0) + 0.5))
+					end
+					p5log("Auto team set (base): " .. table.concat(parts, ", "))
+					task.wait(1)
+					data = getData() or data
+				else
+					p5log("Auto team failed: " .. tostring(err))
+				end
+			end
+		end
+
+		local targets = teamKeys(data)
+		if #targets == 0 then
+			targets = choseBase or bestBaseTeam(data, teamSize)
+		end
+		if not diagLogged then
+			diagLogged = true
+			Meta = Meta or loadMod("Meta")
+			Equip = Equip or loadMod("Equip")
+			Crests = Crests or loadMod("Crests")
+			local ownedN = 0
+			local so = {}
+			if type(data.owned) == "table" then
+				for k, v in pairs(data.owned) do
+					ownedN = ownedN + 1
+					if #so < 5 then
+						so[#so + 1] = tostring(k) .. ":" .. tostring(v)
+					end
+				end
+			end
+			local charsN = 0
+			local sc = {}
+			if type(Defs) == "table" and type(Defs.Chars) == "table" then
+				for k, v in pairs(Defs.Chars) do
+					charsN = charsN + 1
+					if #sc < 5 then
+						sc[#sc + 1] = tostring(k) .. ":" .. tostring(type(v))
+					end
+				end
+			end
+			local sh = {}
+			if shared ~= nil then
+				local okc, ch = pcall(function()
+					return shared:GetChildren()
+				end)
+				if okc and type(ch) == "table" then
+					for _, c in ipairs(ch) do
+						if #sh < 12 then
+							sh[#sh + 1] = tostring(c.Name)
+						end
+					end
+				end
+			end
+			if type(Crests) == "table" and type(Crests.Rarities) == "table" and #Crests.Rarities >= 2 then
+				p5maxRarity = #Crests.Rarities
+			end
+			p5log("Diag crest maxR=" .. tostring(p5maxRarity) .. " tokens=" .. tostring(data.crestTokens) .. " cost=" .. tostring(Crests and Crests.RollCost) .. " pending=" .. tostring(data.crestPending ~= nil))
+			local RaidMod = loadMod("Raid")
+			if type(RaidMod) == "table" then
+				local ds = {}
+				if type(RaidMod.Diffs) == "table" then
+					for i = 1, #RaidMod.Diffs do
+						local d = RaidMod.Diffs[i]
+						ds[i] = tostring(i) .. ":" .. tostring(type(d) == "table" and d.name or d)
+					end
+				end
+				local bs = {}
+				if type(RaidMod.Bosses) == "table" then
+					for k, b in pairs(RaidMod.Bosses) do
+						if type(b) == "table" and b.raid == true and not b.part then
+							bs[#bs + 1] = tostring(k) .. ":" .. tostring(b.name)
+						end
+					end
+				end
+				p5log("Diag raid diffs=[" .. table.concat(ds, ", ") .. "] bosses=[" .. table.concat(bs, ", ") .. "] rec=" .. tostring(RaidMod.RecRefBoss) .. " gap=" .. tostring(RaidMod.StartGap) .. " autoDelay=" .. tostring(RaidMod.AutoDelay))
+			end
+			p5log("Diag: owned=" .. tostring(ownedN) .. " Defs=" .. tostring(Defs ~= nil) .. " Chars=" .. tostring(type(Defs and Defs.Chars)) .. " CharsN=" .. tostring(charsN) .. " Meta=" .. tostring(Meta ~= nil) .. " Equip=" .. tostring(Equip ~= nil) .. " Crests=" .. tostring(Crests ~= nil))
+			p5log("Diag ownedKeys: " .. table.concat(so, ", "))
+			p5log("Diag charKeys: " .. table.concat(sc, ", "))
+			p5log("Diag shared: " .. table.concat(sh, ", "))
+			local ol = ownedKeys(data)
+			local ols = {}
+			for i = 1, math.min(#ol, 12) do
+				ols[i] = tostring(ol[i])
+			end
+			p5log("Diag ownedList n=" .. tostring(#ol) .. ": " .. table.concat(ols, ","))
+			local gN = 0
+			local gs = {}
+			if type(data.gear) == "table" then
+				for id, item in pairs(data.gear) do
+					gN = gN + 1
+					if #gs < 6 then
+						local desc = tostring(id) .. ":"
+						if type(item) == "table" then
+							desc = desc .. tostring(item.t) .. "/r" .. tostring(item.r) .. "/l" .. tostring(item.l) .. "/s" .. tostring(item.s)
+						else
+							desc = desc .. tostring(type(item))
+						end
+						gs[#gs + 1] = desc
+					end
+				end
+			end
+			local eqN = 0
+			local eqs = {}
+			if type(data.equip) == "table" then
+				for k, slots in pairs(data.equip) do
+					eqN = eqN + 1
+					if #eqs < 8 then
+						eqs[#eqs + 1] = tostring(k) .. "=" .. tostring(type(slots))
+					end
+				end
+			end
+			p5log("Diag gear n=" .. tostring(gN) .. " [" .. table.concat(gs, ", ") .. "] equipKeys=" .. tostring(eqN) .. " [" .. table.concat(eqs, ", ") .. "]")
+			local eqv = data.equip and data.equip[targets[1]]
+			if type(eqv) == "table" then
+				local p1 = {}
+				for s, id in pairs(eqv) do
+					p1[#p1 + 1] = tostring(s) .. ":" .. tostring(id)
+				end
+				p5log("Diag equip[" .. tostring(targets[1]) .. "]=" .. table.concat(p1, ","))
+			end
+			if type(data.gear) == "table" then
+				for id, item in pairs(data.gear) do
+					if type(item) == "table" then
+						local okS, sv = pcall(Meta.SameNameSlot, data, targets[1], id)
+						p5log("Diag sameNameSlot(" .. tostring(targets[1]) .. "," .. tostring(id) .. ")=" .. tostring(okS) .. ":" .. tostring(sv))
+						break
+					end
+				end
+			end
+			if loadErr ~= "" then
+				p5log("Diag loadErr: " .. loadErr)
+			end
+		end
+		if #targets == 0 then
+			p5log("Maintenance: no team")
+			return
+		end
+
+		if p5state.gear == true then
+			local n, err = equipBestGear(data, targets)
+			p5log("Gear: " .. tostring(n) .. " equipped" .. (err and (" (" .. err .. ")") or ""))
+		end
+		if p5state.upgrade == true then
+			local n, err = upgradeWornGear(data, targets)
+			p5log("Upgrade: " .. tostring(n) .. " levels" .. (err and (" (" .. err .. ")") or ""))
+		end
+		if p5state.level == true then
+			local n, err = levelTeam(data, targets)
+			p5log("Level: " .. tostring(n) .. " scrolls" .. (err and (" (" .. err .. ")") or ""))
+		end
+		if p5state.awaken == true then
+			local n, err = awakenTeam(data, targets)
+			p5log("Awaken: " .. tostring(n) .. " done" .. (err and (" (" .. err .. ")") or ""))
+		end
+	end
+
+	while true do
+		local now = os.clock()
+		if not readyLogged then
+			readyLogged = true
+			if PD == nil then
+				p5log("worker: PlayerData NOT loaded")
+			else
+				p5log("worker: ready")
+			end
+		end
+		local data = getData()
+		if data ~= nil then
+			local anyMaint = p5state.team or p5state.gear or p5state.upgrade or p5state.level or p5state.awaken
+			if p5state.force == true or (anyMaint and (now - lastMaint) >= (tonumber(CONFIG.bot5Interval) or 30)) then
+				p5state.force = false
+				lastMaint = now
+				local ok, err = pcall(maintenance, data)
+				if not ok then
+					p5log("Maintenance error: " .. tostring(err))
+				end
+			end
+			if p5state.crest == true and (now - lastCrest) >= (tonumber(CONFIG.crestRollDelay) or 1.5) then
+				lastCrest = now
+				local ok, err = pcall(doCrestRoll, data)
+				if not ok then
+					p5log("Crest error: " .. tostring(err))
+				end
+			end
+		end
+		task.wait(0.5)
+	end
 end)
