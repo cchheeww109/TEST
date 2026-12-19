@@ -15,7 +15,7 @@ local CONFIG = getgenv().CONFIG or {
 	summonAmount = 50, -- จำนวนที่สุ่มต่อครั้ง
 	summonDelay = 0, -- วินาทีระหว่างแต่ละรอบของ AUTO (0 = ไม่หน่วง)
 	summonMode = "normal", -- โหมดสุ่ม (ปกติใช้ "normal")
-	smartPityTarget = 4000, -- smart summon: roll FEATURED until pity.mythic reaches this, then switch to queen banner
+	smartPityTarget = 4900, -- smart summon: roll FEATURED until pity.mythic reaches this, then switch to queen banner
 	smartQueueBanner = "queenshounds", -- event banner featuring contractqueen (queen's hounds)
 	eventBanners = { "queenshounds" }, -- ตู้ Event ที่จะให้เลือก (ส่งทาง arg2) — ใส่ชื่อตู้ event ที่ยังเปิดอยู่
 
@@ -65,28 +65,28 @@ local CONFIG = getgenv().CONFIG or {
 	speedResendInterval = 15, -- วินาทีระหว่างการยิงซ้ำ
 
 	-- AUTO PET HATCH (SUMMON tab)
-	autoHatchPet = true, -- true = ฟักไข่ Pet ธรรมดา (normal egg) อัตโนมัติตอนโหลดจนหมด
+	autoHatchPet = false, -- true = ฟักไข่ Pet ธรรมดา (normal egg) อัตโนมัติตอนโหลดจนหมด
 	petHatchAmount = 1, -- จำนวนไข่ต่อครั้ง
 	petHatchDelay = 0.8, -- วินาทีระหว่างการฟักแต่ละครั้ง
 	petHatchStartDelay = 3, -- วินาทีรอหลังโหลดก่อนเริ่มฟัก
 
 	-- AUTO SUMMON WINDOW (SUMMON tab: gems >= high -> summon until gems <= low -> stop)
 	summonWindowEnabled = false, -- true = เริ่มระบบตอนโหลด (ค่าเริ่มต้นปิด เพื่อไม่ให้เพชรถูกใช้เอง)
-	summonWindowHigh = 50000, -- เพชร >= ค่านี้ = เริ่มสุ่ม
-	summonWindowLow = 1000, -- สุ่มจนเพชร <= ค่านี้ = หยุดสุ่ม (รอถึง high อีกครั้ง)
-	smartSummonWindowEnabled = false, -- true = เริ่ม AUTO SMART SUMMON WINDOW ตอนโหลด (แยกสวิตช์จาก Smart Summon ปกติ)
+	summonWindowHigh = 1500000, -- เพชร >= ค่านี้ = เริ่มสุ่ม
+	summonWindowLow = 10000, -- สุ่มจนเพชร <= ค่านี้ = หยุดสุ่ม (รอถึง high อีกครั้ง)
+	smartSummonWindowEnabled = true, -- true = เริ่ม AUTO SMART SUMMON WINDOW ตอนโหลด (แยกสวิตช์จาก Smart Summon ปกติ)
 	summonWindowBanner = "overseer", -- ตู้ที่จะสุ่ม (ชื่อตู้มาตรฐาน หรือ "featured")
-	summonWindowAmount = 10, -- จำนวนต่อครั้ง
+	summonWindowAmount = 50, -- จำนวนต่อครั้ง
 	summonWindowDelay = 1, -- วินาทีระหว่างการสุ่มแต่ละครั้ง
 
 	-- AUTO RAID
 	autoRaid = false, -- ปิดไว้: ให้ SmartPlay คุม Story/Raid ตามเลเวลเอง
-	raidBoss = "raid_gun", -- "raid_gun" / "rb_golem" / "rb_twin"
-	raidLevel = 1, -- 1 ถึง 3
+	raidBoss = "rb_golem", -- "raid_gun" / "rb_golem" / "rb_twin"
+	raidLevel = 2, -- 1 ถึง 3
 	raidDelay = 5, -- วินาที
 
 	-- DATA FEED (ดึงข้อมูลผู้เล่นจาก server ผ่าน Client.PlayerData)
-	dataFeed = true, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
+	dataFeed = false, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
 	dataFeedInterval = 5, -- วินาทีระหว่างการดึงข้อมูล
 
 	-- DATA FREEZE (client-side local lock only; server keeps real value, resets on rejoin)
@@ -122,6 +122,19 @@ local CONFIG = getgenv().CONFIG or {
 	levelDelay = 0.25,
 	awakenDelay = 2.0,
 	crestRollDelay = 1.5,
+
+	-- ===== PATCH38: AUTO SMART TRADE (TRADE tab) =====
+	smartTrade = false, -- true = เริ่ม Smart Trade อัตโนมัติตอนโหลด (ต้องตั้ง target ก่อน)
+	smartTradeTarget = "", -- ชื่อผู้เล่น, @username, หรือ UserID สำหรับ Smart Trade (เว้นว่าง = ตั้งใน UI)
+	smartTradeGear = true, -- true = เทรด gear ที่เข้าเงื่อนไข
+	smartTradePet = true, -- true = เทรด pet ที่เข้าเงื่อนไข
+	smartTradeItem = true, -- true = เทรด item/egg ทั้งหมด
+	smartTradeGearMinRarity = 4, -- rarity ขั้นต่ำของ gear (4 = legendary+ ขึ้นไป; server รับ legendary+)
+	smartTradePetMinRarity = 1, -- rarity ขั้นต่ำของ pet (1 = ทุก rarity)
+	smartTradeMaxSlots = 8, -- จำนวนช่องต่อเทรด (ถ้า server เต็มก่อนจะ ready ส่งของชุดนี้ก่อน)
+	smartTradeBatchDelay = 2, -- วินาทีรอหลังเทรดเสร็จก่อนเริ่มเทรดชุดถัดไป
+	smartTradeAskCooldown = 6, -- วินาทีรอก่อนส่ง ask ใหม่หลังถูกปฏิเสธ/ผิดพลาด
+	smartTradeAskTimeout = 20, -- วินาทีรอ target กดรับคำขอ
 }
 
 local Players = game:GetService("Players")
@@ -393,14 +406,14 @@ sidebar.BackgroundTransparency = 0.35
 sidebar.BorderSizePixel = 0
 sidebar.Parent = body
 local sideLayout = Instance.new("UIListLayout")
-sideLayout.Padding = UDim.new(0, 4)
+sideLayout.Padding = UDim.new(0, 2)
 sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
 sideLayout.Parent = sidebar
 local sidePad = Instance.new("UIPadding")
 sidePad.PaddingLeft = UDim.new(0, 8)
 sidePad.PaddingRight = UDim.new(0, 8)
-sidePad.PaddingTop = UDim.new(0, 8)
-sidePad.PaddingBottom = UDim.new(0, 8)
+sidePad.PaddingTop = UDim.new(0, 6)
+sidePad.PaddingBottom = UDim.new(0, 6)
 sidePad.Parent = sidebar
 
 local sideDivider = Instance.new("Frame")
@@ -666,7 +679,7 @@ end
 local function makeNav(id, label, letter, order)
 	local btn = Instance.new("TextButton")
 	btn.Name = "Nav_" .. id
-	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.Size = UDim2.new(1, 0, 0, 32)
 	btn.LayoutOrder = order
 	btn.BackgroundColor3 = UI.accentSoft
 	btn.BackgroundTransparency = 1
@@ -744,7 +757,7 @@ showTab = function(id)
 	currentPage = pages[id]
 end
 
-for _, id in ipairs({ "auto", "pass", "summon", "raid", "claim", "data", "log" }) do
+for _, id in ipairs({ "auto", "pass", "summon", "raid", "claim", "trade", "data", "log" }) do
 	makePage(id)
 end
 
@@ -754,13 +767,14 @@ makeNav("pass", "Pass", "P", 3)
 makeNav("summon", "Summon", "S", 4)
 makeNav("raid", "Raid", "R", 5)
 makeNav("claim", "Claim", "C", 6)
-makeNav("data", "Data", "D", 7)
-makeNavSection("SYSTEM", 8)
-makeNav("log", "Log", "L", 9)
+makeNav("trade", "Trade", "T", 7)
+makeNav("data", "Data", "D", 8)
+makeNavSection("SYSTEM", 9)
+makeNav("log", "Log", "L", 10)
 
 local foot = Instance.new("TextLabel")
 foot.Size = UDim2.new(1, 0, 0, 16)
-foot.LayoutOrder = 10
+foot.LayoutOrder = 11
 foot.BackgroundTransparency = 1
 foot.Text = "PASS UNLOCKER  v15"
 foot.TextColor3 = UI.muted
@@ -2076,44 +2090,71 @@ claimState = {
 	runId = 0,
 }
 
-local function doClaim()
+local function doClaim(action, quiet)
+	action = tostring(action or "all")
 	local remote = getClaimRemote()
 	if not remote then
-		warn("[PassUnlocker] Claim remote not found")
+		if not quiet then
+			p5log("Claim remote not found")
+		end
 		return false
 	end
 	local ok, result = pcall(function()
-		return remote:InvokeServer("all")
+		return remote:InvokeServer(action)
 	end)
 	if not ok then
-		warn("[PassUnlocker] Claim failed: " .. tostring(result))
+		if not quiet then
+			p5log("Claim[" .. action .. "] failed: " .. tostring(result))
+		end
 		return false
 	end
-	if type(result) == "table" and result.ok and type(result.reward) == "table" then
-		local r = result.reward
-		print(string.format(
-			"[PassUnlocker] Claimed: gems=%s ore=%s eggs=%s",
-			tostring(r.gems or 0), tostring(r.ore or 0), tostring(r.eggs or 0)
+	local okFlag = type(result) == "table" and result.ok == true
+	local reward = okFlag and type(result.reward) == "table" and result.reward or nil
+	if reward then
+		local gearCount = 0
+		if type(reward.gear) == "table" then
+			gearCount = #reward.gear
+			if gearCount == 0 then
+				for _ in pairs(reward.gear) do
+					gearCount = gearCount + 1
+				end
+			end
+		end
+		p5log(string.format(
+			"Claim[%s]: tokens=%s gems=%s ore=%s eggs=%s gear=%s",
+			action,
+			tostring(reward.tokens or 0),
+			tostring(reward.gems or 0),
+			tostring(reward.ore or 0),
+			tostring(reward.eggs or 0),
+			tostring(gearCount)
 		))
-	else
-		print("[PassUnlocker] Claim result:", result)
+		return true
 	end
-	return true
+	if not quiet then
+		if type(result) == "table" then
+			p5log("Claim[" .. action .. "] -> ok=" .. tostring(result.ok) .. (result.msg and (" msg=" .. tostring(result.msg)) or ""))
+		else
+			p5log("Claim[" .. action .. "] result: " .. tostring(result))
+		end
+	end
+	return okFlag
 end
 
 function autoClaimLoop(myId)
 	while claimState.running and claimState.runId == myId do
-		doClaim()
+		doClaim("offline", true)
+		doClaim("all", true)
 		local waited = 0
 		while claimState.running and claimState.runId == myId and waited < claimState.delay do
 			task.wait(1)
 			waited = waited + 1
 		end
 	end
-	print("[PassUnlocker] Auto Claim stopped")
+	p5log("Auto Claim stopped")
 end
 
-local claimBtn = addActionRow("AUTO CLAIM (every " .. claimState.delay .. "s)", "OFF", function() end)
+local claimBtn = addActionRow("AUTO CLAIM (offline+all every " .. claimState.delay .. "s)", "OFF", function() end)
 function refreshClaimRow()
 	claimBtn.Text = claimState.running and "ON" or "OFF"
 	claimBtn.BackgroundColor3 = claimState.running and UI.green or UI.off
@@ -2134,7 +2175,13 @@ claimBtn.MouseButton1Click:Connect(function()
 end)
 refreshClaimRow()
 
-addActionRow("CLAIM ONCE", "GO", doClaim)
+addActionRow("CLAIM OFFLINE (tokens/gems/ore/eggs)", "GO", function()
+	doClaim("offline")
+end)
+addActionRow("CLAIM ALL ONCE", "GO", function()
+	doClaim("all")
+end)
+end
 
 -- Auto Join Guild (RemoteFunction: ReplicatedStorage.Remotes.Guild -> "view"/"browse"/"join")
 do
@@ -2319,8 +2366,6 @@ guildJoinBtn.MouseButton1Click:Connect(function()
 end)
 env._startGuildJoin = startGuildJoin
 env._refreshGuildJoinRow()
-end
-
 end
 -- ===== Auto Raid (RemoteFunction: ReplicatedStorage.Remotes.Raid) =====
 local addRow, autoRaidLoop, raidConfig, refreshAutoRow
@@ -2515,9 +2560,10 @@ endCard()
 currentPage = pages.raid
 -- ============================================================
 --  AUTO SMART PLAY (RAID tab main orchestrator)
---  1) LV0 + no unit  -> summon standard banner x10
---  2) has unit, LV<25 -> Auto Story until LV 25
---  3) LV>=25          -> Auto Raid
+--  1) Tutorial pending -> tutorial free pull + done
+--  2) LV0 + no unit  -> summon standard banner x10
+--  3) has unit, LV<25 -> Auto Story until LV 25
+--  4) LV>=25          -> Auto Raid
 -- ============================================================
 beginCard("AUTO SMART PLAY")
 
@@ -2530,6 +2576,10 @@ local smartPlayState = {
 	units = nil,
 	gems = nil,
 	waitingGems = false,
+	tut = nil,
+	tutPulled = false,
+	tutPullAt = 0,
+	tutDoneAt = 0,
 }
 
 local smartPlayToggleBtn
@@ -2566,7 +2616,7 @@ local function refreshSmartPlayRow()
 	if smartPlayInfoBtn then
 		smartPlayInfoBtn.Text = tostring(smartPlayState.status or "IDLE")
 		local m = smartPlayState.mode
-		if m == "summon" then
+		if m == "summon" or m == "tutorial" then
 			smartPlayInfoBtn.BackgroundColor3 = UI.accent
 		elseif m == "story" then
 			smartPlayInfoBtn.BackgroundColor3 = UI.select
@@ -2683,6 +2733,54 @@ local function smartPlaySummonOnce()
 	return true
 end
 
+local function smartPlayTutorialCall(action)
+	local ok, res = pcall(function()
+		local remote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Tutorial", 5)
+		return remote:InvokeServer(action)
+	end)
+	if not ok then
+		return nil, tostring(res)
+	end
+	return res
+end
+
+local function smartPlayTutorialStep(stage)
+	local state = smartPlayState
+	if stage == 0 and not state.tutPulled then
+		local now = os.clock()
+		if state.tutPullAt > 0 and now - state.tutPullAt < 4 then
+			return false, "pull cooldown"
+		end
+		state.tutPullAt = now
+		local res, err = smartPlayTutorialCall("pull")
+		local okPull = type(res) == "table" and ((res.ok == true and type(res.results) == "table") or res.used == true)
+		if okPull then
+			state.tutPulled = true
+			local n = type(res.results) == "table" and #res.results or 0
+			logEvent("SmartPlay: tutorial pull ok (results=" .. tostring(n) .. (res.used == true and ", used=true" or "") .. ")")
+		else
+			local why = err or (type(res) == "table" and tostring(res.msg or res.reason or "not ok") or tostring(res))
+			logEvent("SmartPlay: tutorial pull failed: " .. tostring(why))
+			return false, why
+		end
+		task.wait(0.4)
+	end
+	local nowD = os.clock()
+	if state.tutDoneAt > 0 and nowD - state.tutDoneAt < 3 then
+		return false, "done cooldown"
+	end
+	state.tutDoneAt = nowD
+	local resD, errD = smartPlayTutorialCall("done")
+	if type(resD) == "table" and resD.ok ~= false then
+		local g = tonumber(resD.gems) or 0
+		logEvent("SmartPlay: tutorial done ok (+" .. tostring(g) .. " gems)")
+		return true, "done"
+	end
+	local whyD = errD or (type(resD) == "table" and tostring(resD.msg or resD.reason or "not ok") or tostring(resD))
+	logEvent("SmartPlay: tutorial done failed: " .. tostring(whyD))
+	return false, whyD
+end
+
 local function smartPlayWait(myId, gapS)
 	local w = 0
 	if gapS < 1 then
@@ -2704,6 +2802,16 @@ local function autoSmartPlayLoop(myId)
 		smartPlayState.units = units
 		local gems = tonumber(snap and snap.gems) or 0
 		smartPlayState.gems = gems
+		local tut = tonumber(snap and snap.tut)
+		if tut == nil then
+			tut = 2
+		end
+		smartPlayState.tut = tut
+		if tut >= 2 then
+			smartPlayState.tutPulled = false
+			smartPlayState.tutPullAt = 0
+			smartPlayState.tutDoneAt = 0
+		end
 		if smartPlayState.running and smartPlayState.runId == myId then
 			local low = tonumber(CONFIG.summonWindowLow) or 1000
 			if low < 0 then
@@ -2728,7 +2836,25 @@ local function autoSmartPlayLoop(myId)
 		local maxLvl = tonumber(CONFIG.smartPlayMaxLevel) or 25
 		local gapS = tonumber(CONFIG.smartPlayInterval) or 3
 		if smartPlayState.running and smartPlayState.runId == myId then
-			if units <= 0 then
+			if tut < 2 then
+				if smartPlayState.mode ~= "tutorial" then
+					smartPlayState.mode = "tutorial"
+					smartPlayState.waitingGems = false
+					smartPlayStopStory()
+					smartPlayStopRaid()
+					logEvent("SmartPlay: tutorial pending (tut=" .. tostring(tut) .. ", LV" .. tostring(lvl) .. ", units=" .. tostring(units) .. ") -> free pull + done")
+				end
+				local stage = (tut < 1 and not smartPlayState.tutPulled) and 0 or 1
+				smartPlayState.status = stage == 0 and "TUTORIAL PULL" or "TUTORIAL DONE"
+				local okT, whyT = smartPlayTutorialStep(stage)
+				if not okT then
+					smartPlayState.status = "TUTORIAL WAIT"
+				end
+				if env._refreshSmartPlayRow then
+					pcall(env._refreshSmartPlayRow)
+				end
+				smartPlayWait(myId, gapS)
+			elseif units <= 0 then
 				if smartPlayState.mode ~= "summon" then
 					smartPlayState.mode = "summon"
 					smartPlayState.status = "SUMMON"
@@ -3043,6 +3169,27 @@ local function gbResumeSmart(reason)
 	end
 end
 
+local function gbWaitReason()
+	local snap
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local ok, s = pcall(env.DataFeed.get)
+		if ok and type(s) == "table" then
+			snap = s
+		end
+	end
+	if not snap then
+		return "WAIT DATA"
+	end
+	local tut = tonumber(snap.tut)
+	if tut ~= nil and tut < 2 then
+		return "WAIT TUTORIAL"
+	end
+	if (tonumber(snap.unitCount) or 0) <= 0 then
+		return "WAIT UNITS"
+	end
+	return nil
+end
+
 local function gbLoop(myId)
 	while gbState.running and gbState.runId == myId do
 		local idle = true
@@ -3106,6 +3253,19 @@ local function gbLoop(myId)
 							gbState.started = false
 							gbResumeSmart("no tries left")
 						end
+					elseif os.clock() >= gbState.busyUntil and not (type(env._isElemRushFighting) == "function" and select(2, pcall(env._isElemRushFighting)) == true) and gbWaitReason() ~= nil then
+						local gbWait = gbWaitReason()
+						if gbState.pausedSmart == true then
+							gbResumeSmart(gbWait)
+						end
+						if gbState.status ~= gbWait then
+							gbState.status = gbWait
+							logEvent("GuildBoss: " .. gbWait .. " -> WAIT (stay ON)")
+						end
+						gbState.started = false
+						gbState.fighting = false
+						gbState.busyUntil = 0
+						idle = true
 					elseif os.clock() >= gbState.busyUntil and not (type(env._isElemRushFighting) == "function" and select(2, pcall(env._isElemRushFighting)) == true) then
 						if gbState.pausedSmart ~= true and type(env._smartPlayStop) == "function" then
 							local okP, paused = pcall(env._smartPlayStop)
@@ -3141,7 +3301,13 @@ local function gbLoop(myId)
 							else
 								gbState.status = "FAIL"
 								logEvent("GuildBoss: " .. act .. " -> " .. amsg)
-								if string.find(low, "no fight") or string.find(low, "no attempt") or string.find(low, "no tries") or string.find(low, "left today") then
+								if string.find(low, "pick a team") or string.find(low, "no team") or string.find(low, "team first") then
+									gbState.started = false
+									gbState.fighting = false
+									gbState.busyUntil = 0
+									gbState.status = "WAIT TEAM"
+									gbResumeSmart("team not ready")
+								elseif string.find(low, "no fight") or string.find(low, "no attempt") or string.find(low, "no tries") or string.find(low, "left today") then
 									gbState.started = false
 									gbState.fighting = false
 									gbState.busyUntil = 0
@@ -3712,6 +3878,7 @@ local function buildDataSnapshot(raw)
 		storyMax = 0,
 		storyNext = 1,
 		unitCount = 0,
+		tut = 2,
 	}
 	if type(raw) ~= "table" then
 		return snap
@@ -3727,6 +3894,15 @@ local function buildDataSnapshot(raw)
 	end)
 	if okL then
 		snap.level = tonumber(lvl) or 0
+	end
+	local okT, tut = pcall(function()
+		return raw.tut
+	end)
+	if okT and tut ~= nil then
+		local nt = tonumber(tut)
+		if nt ~= nil then
+			snap.tut = nt
+		end
 	end
 	local okP, pity = pcall(function()
 		return raw.pity
@@ -4589,6 +4765,1097 @@ task.spawn(function()
 			pcall(f)
 		end
 		task.wait(0.5)
+	end
+end)
+end
+
+-- ===== Trade page (RemoteFunction: ReplicatedStorage.Remotes.Trade -> "ask"/"yes"/"cancel") =====
+do
+local TradeRemote
+pcall(function()
+	TradeRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Trade", 5)
+end)
+
+local function getTradeRemote()
+	if TradeRemote then
+		return TradeRemote
+	end
+	pcall(function()
+		TradeRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Trade", 5)
+	end)
+	return TradeRemote
+end
+
+local tradeTarget = 0
+local tradeDropOpen = false
+local MAX_TRADE_ROWS = 24
+local tradeRows = {}
+local refreshTradeTargetLbl
+local refreshTradeDropUI
+local refreshTradeRoomList
+
+local function getRoomPlayers()
+	local list = {}
+	pcall(function()
+		if Players and type(Players.GetPlayers) == "function" then
+			local me = Players.LocalPlayer
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p ~= me then
+					list[#list + 1] = p
+				end
+			end
+		end
+	end)
+	table.sort(list, function(a, b)
+		if a.DisplayName == b.DisplayName then
+			return a.UserId < b.UserId
+		end
+		return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+	end)
+	return list
+end
+
+local function tradePlayerName(userId)
+	local p = nil
+	pcall(function()
+		if Players and type(Players.GetPlayerByUserId) == "function" then
+			p = Players:GetPlayerByUserId(userId)
+		end
+	end)
+	if p then
+		return p.DisplayName .. " (@" .. p.Name .. ")"
+	end
+	return "?"
+end
+
+local function resolveTradeQuery(raw)
+	local text = tostring(raw or "")
+	text = string.gsub(text, "^%s+", "")
+	text = string.gsub(text, "%s+$", "")
+	if text == "" then
+		return nil
+	end
+	if string.sub(text, 1, 1) ~= "@" then
+		local digits = string.gsub(text, "[,%s]", "")
+		if string.match(digits, "^%d+$") then
+			return tonumber(digits)
+		end
+	end
+	local name = text
+	if string.sub(name, 1, 1) == "@" then
+		name = string.sub(name, 2)
+	end
+	name = string.gsub(name, "^%s+", "")
+	name = string.gsub(name, "%s+$", "")
+	if name == "" then
+		return nil
+	end
+	local want = string.lower(name)
+	local list = getRoomPlayers()
+	for _, p in ipairs(list) do
+		if string.lower(p.Name) == want then
+			return p.UserId
+		end
+	end
+	for _, p in ipairs(list) do
+		if string.lower(p.DisplayName) == want then
+			return p.UserId
+		end
+	end
+	local lookup = nil
+	pcall(function()
+		if Players and type(Players.GetUserIdFromNameAsync) == "function" then
+			lookup = Players:GetUserIdFromNameAsync(name)
+		end
+	end)
+	if tonumber(lookup) then
+		return tonumber(lookup)
+	end
+	return nil
+end
+
+local function setTradeTarget(userId)
+	userId = tonumber(userId)
+	if userId == nil or userId <= 0 then
+		p5log("Trade: invalid player id")
+		return false
+	end
+	userId = math.floor(userId)
+	tradeTarget = userId
+	if refreshTradeTargetLbl then
+		refreshTradeTargetLbl()
+	end
+	if refreshTradeRoomList then
+		refreshTradeRoomList()
+	end
+	p5log("Trade target = " .. tostring(userId) .. " (" .. tradePlayerName(userId) .. ")")
+	return true
+end
+
+local configTargetLastTry = 0
+local function ensureConfigTradeTarget()
+	local raw = tostring(CONFIG.smartTradeTarget or "")
+	raw = string.gsub(raw, "^%s+", "")
+	raw = string.gsub(raw, "%s+$", "")
+	if raw == "" then
+		return false
+	end
+	if tradeTarget ~= nil and tradeTarget > 0 then
+		return true
+	end
+	local now = os.clock()
+	if configTargetLastTry > 0 and now - configTargetLastTry < 5 then
+		return false
+	end
+	configTargetLastTry = now
+	local uid = resolveTradeQuery(raw)
+	uid = tonumber(uid)
+	if uid and uid > 0 then
+		p5log("Trade: CONFIG target '" .. raw .. "' -> " .. tostring(uid))
+		return setTradeTarget(uid)
+	end
+	return false
+end
+
+do
+	local rawCfg = string.gsub(tostring(CONFIG.smartTradeTarget or ""), "^%s+", "")
+	rawCfg = string.gsub(rawCfg, "%s+$", "")
+	if rawCfg ~= "" then
+		task.spawn(function()
+			task.wait(1)
+			ensureConfigTradeTarget()
+		end)
+	end
+end
+
+local function tradeCall(action, userId)
+	local remote = getTradeRemote()
+	if not remote then
+		p5log("Trade remote not found")
+		return nil
+	end
+	local args = { action }
+	if userId ~= nil then
+		args[2] = userId
+	end
+	local ok, result = pcall(function()
+		return remote:InvokeServer(table.unpack(args))
+	end)
+	if not ok then
+		p5log("Trade " .. tostring(action) .. " error: " .. tostring(result))
+		return nil
+	end
+	local okFlag = type(result) == "table" and result.ok == true
+	p5log(string.format(
+		"Trade %s%s -> ok=%s%s",
+		tostring(action),
+		userId and (" (" .. tostring(userId) .. ")") or "",
+		tostring(okFlag),
+		(type(result) == "table" and result.msg) and (" msg=" .. tostring(result.msg)) or ""
+	))
+	return result
+end
+
+currentPage = pages.trade
+beginCard("AUTO TRADE")
+
+local targetRow = styleRow(Instance.new("Frame"))
+targetRow.Parent = host()
+local targetLbl = Instance.new("TextLabel")
+targetLbl.Size = UDim2.new(1, -196, 1, 0)
+targetLbl.Position = UDim2.fromOffset(12, 0)
+targetLbl.Text = "TRADE TARGET (ID or @name)"
+styleLabel(targetLbl)
+targetLbl.Parent = targetRow
+
+local targetInput = Instance.new("TextBox")
+targetInput.Size = UDim2.fromOffset(104, 26)
+targetInput.Position = UDim2.new(1, -176, 0.5, -13)
+targetInput.BackgroundColor3 = Color3.fromRGB(22, 18, 40)
+targetInput.BorderSizePixel = 0
+targetInput.Text = ""
+targetInput.PlaceholderText = "@name or id"
+targetInput.PlaceholderColor3 = Color3.fromRGB(130, 120, 165)
+targetInput.TextColor3 = Color3.fromRGB(240, 236, 252)
+targetInput.TextSize = 12
+targetInput.Font = Enum.Font.GothamMedium
+targetInput.ClearTextOnFocus = false
+targetInput.Parent = targetRow
+Instance.new("UICorner", targetInput).CornerRadius = UDim.new(0, 8)
+
+local targetSetBtn = stylePill(Instance.new("TextButton"), 64)
+targetSetBtn.Text = "SET"
+targetSetBtn.BackgroundColor3 = UI.accent
+targetSetBtn.Parent = targetRow
+
+local targetStatus = Instance.new("TextLabel")
+targetStatus.Size = UDim2.new(1, 0, 0, 20)
+targetStatus.BackgroundTransparency = 1
+targetStatus.Text = "Trade target: none"
+targetStatus.TextColor3 = UI.muted
+targetStatus.TextSize = 10
+targetStatus.Font = Enum.Font.GothamMedium
+targetStatus.TextXAlignment = Enum.TextXAlignment.Left
+targetStatus.Parent = host()
+
+refreshTradeTargetLbl = function()
+	local idText = tradeTarget > 0 and (tostring(tradeTarget) .. " - " .. tradePlayerName(tradeTarget)) or "none"
+	targetStatus.Text = "Trade target: " .. idText
+end
+refreshTradeTargetLbl()
+
+local dropRow = styleRow(Instance.new("Frame"))
+dropRow.Parent = host()
+local dropLbl = Instance.new("TextLabel")
+dropLbl.Size = UDim2.new(1, -124, 1, 0)
+dropLbl.Position = UDim2.fromOffset(12, 0)
+dropLbl.Text = "PLAYER IN ROOM (dropdown)"
+styleLabel(dropLbl)
+dropLbl.Parent = dropRow
+local dropBtn = stylePill(Instance.new("TextButton"), 110)
+dropBtn.Text = "SELECT v"
+dropBtn.BackgroundColor3 = UI.accent
+dropBtn.Parent = dropRow
+
+local dropList = Instance.new("Frame")
+dropList.Name = "TradePlayerDropdown"
+dropList.Size = UDim2.new(1, 0, 0, 0)
+dropList.AutomaticSize = Enum.AutomaticSize.Y
+dropList.BackgroundColor3 = UI.inputBg
+dropList.BackgroundTransparency = 0.2
+dropList.BorderSizePixel = 0
+dropList.Visible = false
+dropList.Parent = host()
+Instance.new("UICorner", dropList).CornerRadius = UDim.new(0, 10)
+local dropStroke = Instance.new("UIStroke")
+dropStroke.Color = UI.rowStroke
+dropStroke.Thickness = 1
+dropStroke.Transparency = 0.45
+dropStroke.Parent = dropList
+local dropLayout = Instance.new("UIListLayout")
+dropLayout.Padding = UDim.new(0, 3)
+dropLayout.SortOrder = Enum.SortOrder.LayoutOrder
+dropLayout.Parent = dropList
+local dropPad = Instance.new("UIPadding")
+dropPad.PaddingLeft = UDim.new(0, 4)
+dropPad.PaddingRight = UDim.new(0, 4)
+dropPad.PaddingTop = UDim.new(0, 4)
+dropPad.PaddingBottom = UDim.new(0, 4)
+dropPad.Parent = dropList
+
+for i = 1, MAX_TRADE_ROWS do
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 28)
+	btn.BackgroundColor3 = UI.row
+	btn.BorderSizePixel = 0
+	btn.Text = ""
+	btn.TextColor3 = UI.text
+	btn.TextSize = 11
+	btn.Font = Enum.Font.GothamMedium
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.AutoButtonColor = false
+	btn.Parent = dropList
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+	local bp = Instance.new("UIPadding")
+	bp.PaddingLeft = UDim.new(0, 10)
+	bp.PaddingRight = UDim.new(0, 8)
+	bp.Parent = btn
+	local entry = { btn = btn, id = 0 }
+	btn.MouseButton1Click:Connect(function()
+		if entry.id > 0 then
+			setTradeTarget(entry.id)
+			tradeDropOpen = false
+			refreshTradeDropUI()
+		end
+	end)
+	tradeRows[i] = entry
+end
+
+refreshTradeDropUI = function()
+	dropBtn.Text = tradeDropOpen and "CLOSE ^" or "SELECT v"
+	dropBtn.BackgroundColor3 = tradeDropOpen and UI.off or UI.accent
+	dropList.Visible = tradeDropOpen
+end
+refreshTradeDropUI()
+
+refreshTradeRoomList = function()
+	local list = getRoomPlayers()
+	local shown = math.min(#list, MAX_TRADE_ROWS)
+	dropLbl.Text = "PLAYER IN ROOM - " .. tostring(#list)
+	for i = 1, MAX_TRADE_ROWS do
+		local entry = tradeRows[i]
+		if i <= shown then
+			local p = list[i]
+			local selected = (tradeTarget == p.UserId)
+			entry.id = p.UserId
+			entry.btn.Visible = true
+			entry.btn.BackgroundColor3 = selected and UI.green or UI.row
+			entry.btn.Text = string.format("%s  @%s  |  %d%s", p.DisplayName, p.Name, p.UserId, selected and "  [TARGET]" or "")
+		else
+			entry.id = 0
+			entry.btn.Visible = false
+		end
+	end
+end
+refreshTradeRoomList()
+
+dropBtn.MouseButton1Click:Connect(function()
+	tradeDropOpen = not tradeDropOpen
+	refreshTradeDropUI()
+	if tradeDropOpen then
+		refreshTradeRoomList()
+	end
+end)
+
+local function targetFromInput()
+	local raw = tostring(targetInput.Text or "")
+	local id = resolveTradeQuery(raw)
+	if id == nil then
+		p5log("Trade: player not found '" .. raw .. "' (use @name or player id)")
+		return
+	end
+	if setTradeTarget(id) then
+		tradeDropOpen = false
+		refreshTradeDropUI()
+	end
+end
+targetSetBtn.MouseButton1Click:Connect(targetFromInput)
+targetInput.FocusLost:Connect(function(enterPressed)
+	if enterPressed then
+		targetFromInput()
+	end
+end)
+
+addActionRow("TRADE: ASK (send request)", "ASK", function()
+	if tradeTarget <= 0 then
+		p5log("Trade: choose target first")
+		return
+	end
+	tradeCall("ask", tradeTarget)
+end)
+addActionRow("TRADE: ACCEPT request from target", "YES", function()
+	if tradeTarget <= 0 then
+		p5log("Trade: choose target first")
+		return
+	end
+	tradeCall("yes", tradeTarget)
+end)
+addActionRow("TRADE: CANCEL", "CANCEL", function()
+	tradeCall("cancel")
+end)
+-- ===== SMART TRADE (patch38) =====
+local smart = {
+	on = CONFIG.smartTrade == true,
+	gear = CONFIG.smartTradeGear ~= false,
+	pet = CONFIG.smartTradePet ~= false,
+	item = CONFIG.smartTradeItem ~= false,
+	gearMin = math.floor(tonumber(CONFIG.smartTradeGearMinRarity) or 4),
+	petMin = math.floor(tonumber(CONFIG.smartTradePetMinRarity) or 1),
+	maxSlots = math.max(1, math.floor(tonumber(CONFIG.smartTradeMaxSlots) or 8)),
+	batchDelay = tonumber(CONFIG.smartTradeBatchDelay) or 2,
+	askCooldown = tonumber(CONFIG.smartTradeAskCooldown) or 6,
+	askTimeout = tonumber(CONFIG.smartTradeAskTimeout) or 20,
+	gearMaxR = 6,
+	petMaxR = 6,
+	phase = "idle",
+	statusText = "SmartTrade: OFF",
+	lastLog = "",
+	room = nil,
+	roomSeq = 0,
+	syncedSeq = -1,
+	doneSeq = 0,
+	closedSeq = 0,
+	failedSeq = 0,
+	declinedSeq = 0,
+	reqSeq = 0,
+	seenDone = 0,
+	seenClosed = 0,
+	seenFailed = 0,
+	seenDeclined = 0,
+	nextAt = 0,
+	askAt = 0,
+	readyAt = 0,
+	offered = {},
+	offeredCount = 0,
+	skipped = {},
+	batchAdded = 0,
+	batchFailed = 0,
+	activeName = "",
+	plan = nil,
+	forceReady = false,
+}
+pcall(function()
+	if type(defs) == "table" then
+		if type(defs.GearRarities) == "table" and #defs.GearRarities > 0 then
+			smart.gearMaxR = math.max(4, #defs.GearRarities)
+		end
+		if type(defs.Rarities) == "table" and #defs.Rarities > 0 then
+			smart.petMaxR = math.max(1, #defs.Rarities)
+		end
+	end
+end)
+if smart.gearMaxR < 4 then smart.gearMaxR = 6 end
+if smart.petMaxR < 1 then smart.petMaxR = 6 end
+if smart.gearMin < 4 then smart.gearMin = 4 end
+if smart.gearMin > smart.gearMaxR then smart.gearMin = smart.gearMaxR end
+if smart.petMin < 1 then smart.petMin = 1 end
+if smart.petMin > smart.petMaxR then smart.petMin = smart.petMaxR end
+
+smart.setStatus = function(text, silent)
+	smart.statusText = "SmartTrade: " .. tostring(text)
+	if not silent and text ~= smart.lastLog then
+		smart.lastLog = text
+		p5log("SmartTrade: " .. tostring(text))
+	end
+end
+smart.targetPlayer = function()
+	if tradeTarget == nil or tradeTarget <= 0 then
+		return nil
+	end
+	local p = nil
+	pcall(function()
+		if Players and type(Players.GetPlayerByUserId) == "function" then
+			p = Players:GetPlayerByUserId(tradeTarget)
+		end
+	end)
+	return p
+end
+smart.roomIsTarget = function(room)
+	if type(room) ~= "table" then
+		return false
+	end
+	local p = smart.targetPlayer()
+	if not p then
+		return false
+	end
+	local partner = string.lower(tostring(room.partner or ""))
+	if partner == "" then
+		return false
+	end
+	return partner == string.lower(tostring(p.DisplayName or "")) or partner == string.lower(tostring(p.Name or ""))
+end
+smart.invoke = function(...)
+	local remote = getTradeRemote()
+	if not remote then
+		return nil, "trade remote not found"
+	end
+	local args = table.pack(...)
+	local ok, res = pcall(function()
+		return remote:InvokeServer(table.unpack(args, 1, args.n))
+	end)
+	if not ok then
+		return nil, res
+	end
+	return res
+end
+smart.syncOffer = function(room)
+	if type(room) ~= "table" then
+		return
+	end
+	local you = room.you
+	if type(you) ~= "table" then
+		return
+	end
+	for _, g in ipairs(you.gear or {}) do
+		local id = type(g) == "table" and g.id or g
+		local key = "gear:" .. tostring(id)
+		if not smart.offered[key] then
+			smart.offered[key] = true
+			smart.offeredCount = (smart.offeredCount or 0) + 1
+		end
+	end
+	for _, p in ipairs(you.pets or {}) do
+		local id = type(p) == "table" and p.id or p
+		local key = "pet:" .. tostring(id)
+		if not smart.offered[key] then
+			smart.offered[key] = true
+			smart.offeredCount = (smart.offeredCount or 0) + 1
+		end
+	end
+	for _, e in ipairs(you.eggs or {}) do
+		if type(e) == "table" then
+			local key = "egg:" .. tostring(e.k or e.key)
+			if not smart.offered[key] then
+				smart.offered[key] = true
+				smart.offeredCount = (smart.offeredCount or 0) + 1
+			end
+		end
+	end
+end
+smart.scan = function(PD, Pets, Meta)
+	local data = nil
+	pcall(function()
+		data = PD.Get()
+	end)
+	if type(data) ~= "table" then
+		return nil
+	end
+	local plan = { gear = {}, pet = {}, item = {} }
+	if smart.gear and type(data.gear) == "table" and type(Meta) == "table" then
+		for id, item in pairs(data.gear) do
+			if type(item) == "table" then
+				local worn = false
+				if type(Meta.Wearer) == "function" then
+					local okw, w = pcall(Meta.Wearer, data, id)
+					worn = okw and w ~= nil and w ~= false
+				end
+				local smith = type(data.smithPending) == "table" and data.smithPending.id == id
+				local tradable = false
+				if type(Meta.GearTradeable) == "function" then
+					local okt, t = pcall(Meta.GearTradeable, item)
+					tradable = okt and (t and true or false)
+				end
+				local r = tonumber(item.r) or 0
+				if not worn and not smith and tradable and r >= smart.gearMin then
+					plan.gear[#plan.gear + 1] = { kind = "gear", id = id, r = r }
+				end
+			end
+		end
+		table.sort(plan.gear, function(a, b)
+			if a.r == b.r then
+				return tostring(a.id) < tostring(b.id)
+			end
+			return a.r > b.r
+		end)
+	end
+	if smart.pet and type(data.petBag) == "table" and type(Pets) == "table" and type(Pets.Def) == "function" then
+		for petId, pet in pairs(data.petBag) do
+			if petId ~= data.petId and type(pet) == "table" then
+				local rarity = 1
+				local okd, d = pcall(Pets.Def, pet.k)
+				if okd and type(d) == "table" then
+					rarity = tonumber(d.rarity) or 1
+				end
+				if rarity >= smart.petMin then
+					plan.pet[#plan.pet + 1] = { kind = "pet", id = petId, k = pet.k, rarity = rarity, st = tonumber(pet.st) or 0 }
+				end
+			end
+		end
+		table.sort(plan.pet, function(a, b)
+			if a.rarity == b.rarity then
+				if a.st == b.st then
+					return tostring(a.id) < tostring(b.id)
+				end
+				return a.st > b.st
+			end
+			return a.rarity > b.rarity
+		end)
+	end
+	if smart.item and type(Pets) == "table" and type(Pets.Stacks) == "table" and type(Pets.Eggs) == "function" then
+		for _, stack in ipairs(Pets.Stacks) do
+			if type(stack) == "table" and not stack.bound then
+				local key = stack.key
+				local oke, n = pcall(Pets.Eggs, data, key)
+				n = oke and math.floor(tonumber(n) or 0) or 0
+				if n > 0 then
+					plan.item[#plan.item + 1] = { kind = "egg", key = key, n = n, name = stack.name or tostring(key) }
+				end
+			end
+		end
+	end
+	plan.total = #plan.gear + #plan.pet + #plan.item
+	return plan
+end
+smart.noTradeText = function(plan)
+	if type(plan) ~= "table" then
+		return "NO TRADE - no eligible items"
+	end
+	local g = smart.gear and string.format("%d (R%d+)", #plan.gear, smart.gearMin) or "OFF"
+	local p = smart.pet and string.format("%d (R%d+)", #plan.pet, smart.petMin) or "OFF"
+	local it = smart.item and string.format("%d", #plan.item) or "OFF"
+	return string.format("NO TRADE - no eligible items [gear=%s pet=%s item/egg=%s]", g, p, it)
+end
+
+smart.onBtn = addActionRow("SMART TRADE - auto trade selected items to target", "OFF", function()
+	smart.on = not smart.on
+	if smart.on then
+		smart.phase = "idle"
+		smart.nextAt = 0
+		smart.askAt = 0
+		smart.activeName = ""
+		smart.plan = nil
+		smart.lastLog = ""
+		smart.seenDone = smart.doneSeq
+		smart.seenClosed = smart.closedSeq
+		smart.seenFailed = smart.failedSeq
+		smart.seenDeclined = smart.declinedSeq
+		p5log("SmartTrade: ON (target=" .. tostring(tradeTarget) .. ")")
+	else
+		smart.phase = "idle"
+		smart.activeName = ""
+		smart.plan = nil
+		smart.offered = {}
+		smart.offeredCount = 0
+		smart.skipped = {}
+		smart.lastLog = ""
+		smart.setStatus("OFF", true)
+		p5log("SmartTrade: OFF")
+	end
+	smart.refreshUI()
+end)
+smart.onBtn.BackgroundColor3 = smart.on and UI.green or UI.off
+
+smart.gearBtn = addActionRow("SMART: trade GEAR (tap to toggle)", "ON", function()
+	smart.gear = not smart.gear
+	smart.lastLog = ""
+	p5log("SmartTrade: gear " .. (smart.gear and "ON" or "OFF"))
+	smart.refreshUI()
+end)
+
+smart.gearMinBtn = addActionRow("SMART: gear min rarity (tap R to cycle 4+)", "R4", function()
+	smart.gearMin = (smart.gearMin or 4) + 1
+	if smart.gearMin > smart.gearMaxR then
+		smart.gearMin = 4
+	end
+	smart.lastLog = ""
+	p5log("SmartTrade: gear min rarity = R" .. tostring(smart.gearMin))
+	smart.refreshUI()
+end)
+
+smart.petBtn = addActionRow("SMART: trade PET (tap to toggle)", "ON", function()
+	smart.pet = not smart.pet
+	smart.lastLog = ""
+	p5log("SmartTrade: pet " .. (smart.pet and "ON" or "OFF"))
+	smart.refreshUI()
+end)
+
+smart.petMinBtn = addActionRow("SMART: pet min rarity (tap R to cycle)", "R1", function()
+	smart.petMin = (smart.petMin or 1) + 1
+	if smart.petMin > smart.petMaxR then
+		smart.petMin = 1
+	end
+	smart.lastLog = ""
+	p5log("SmartTrade: pet min rarity = R" .. tostring(smart.petMin))
+	smart.refreshUI()
+end)
+
+smart.itemBtn = addActionRow("SMART: trade ITEM/EGG (all stacks)", "ON", function()
+	smart.item = not smart.item
+	smart.lastLog = ""
+	p5log("SmartTrade: item(eggs) " .. (smart.item and "ON" or "OFF"))
+	smart.refreshUI()
+end)
+
+smart.statusLbl = Instance.new("TextLabel")
+smart.statusLbl.Size = UDim2.new(1, 0, 0, 20)
+smart.statusLbl.BackgroundTransparency = 1
+smart.statusLbl.Text = smart.statusText
+smart.statusLbl.TextColor3 = UI.value
+smart.statusLbl.TextSize = 10
+smart.statusLbl.Font = Enum.Font.GothamMedium
+smart.statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+smart.statusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+smart.statusLbl.Parent = host()
+
+smart.refreshUI = function()
+	if not smart.onBtn or not smart.statusLbl then
+		return
+	end
+	smart.onBtn.Text = smart.on and "ON" or "OFF"
+	smart.onBtn.BackgroundColor3 = smart.on and UI.green or UI.off
+	smart.gearBtn.Text = smart.gear and "ON" or "OFF"
+	smart.gearBtn.BackgroundColor3 = smart.gear and UI.green or UI.off
+	smart.petBtn.Text = smart.pet and "ON" or "OFF"
+	smart.petBtn.BackgroundColor3 = smart.pet and UI.green or UI.off
+	smart.itemBtn.Text = smart.item and "ON" or "OFF"
+	smart.itemBtn.BackgroundColor3 = smart.item and UI.green or UI.off
+	smart.gearMinBtn.Text = "R" .. tostring(smart.gearMin)
+	smart.gearMinBtn.BackgroundColor3 = UI.accent
+	smart.petMinBtn.Text = "R" .. tostring(smart.petMin)
+	smart.petMinBtn.BackgroundColor3 = UI.accent
+	smart.statusLbl.Text = smart.statusText
+end
+smart.refreshUI()
+
+endCard()
+
+task.spawn(function()
+	while true do
+		refreshTradeRoomList()
+		if smart and smart.refreshUI then
+			smart.refreshUI()
+		end
+		task.wait(2)
+	end
+end)
+
+task.spawn(function()
+	task.wait(0.5)
+	local PD, Pets, Meta
+	pcall(function()
+		local rem = ReplicatedStorage:WaitForChild("Remotes", 10)
+		local ev = rem:WaitForChild("TradeEv", 10)
+		smart.tradeConn = ev.OnClientEvent:Connect(function(evt, payload)
+			if evt == "open" or evt == "update" then
+				smart.room = payload
+				smart.roomSeq = smart.roomSeq + 1
+			elseif evt == "done" then
+				smart.room = nil
+				smart.doneSeq = smart.doneSeq + 1
+				smart.lastDone = payload
+			elseif evt == "closed" then
+				smart.room = nil
+				smart.closedSeq = smart.closedSeq + 1
+				smart.lastClosed = payload
+			elseif evt == "failed" then
+				smart.room = nil
+				smart.failedSeq = smart.failedSeq + 1
+				smart.lastFailed = payload
+			elseif evt == "declined" then
+				smart.declinedSeq = smart.declinedSeq + 1
+				smart.lastDeclined = payload
+			elseif evt == "request" then
+				smart.reqSeq = smart.reqSeq + 1
+				smart.lastReq = payload
+			end
+		end)
+	end)
+	local function loadWorkerMods()
+		if not PD then
+			pcall(function()
+				local m = require(ReplicatedStorage:WaitForChild("Client", 10):WaitForChild("PlayerData", 10))
+				if type(m) == "table" then
+					PD = m
+				end
+			end)
+		end
+		local sh = ReplicatedStorage:FindFirstChild("Shared")
+		if sh then
+			if not Meta then
+				pcall(function()
+					local m = require(sh:WaitForChild("Meta", 10))
+					if type(m) == "table" then
+						Meta = m
+					end
+				end)
+			end
+			if not Pets then
+				pcall(function()
+					local m = require(sh:WaitForChild("Pets", 10))
+					if type(m) == "table" then
+						Pets = m
+					end
+				end)
+			end
+		end
+	end
+	loadWorkerMods()
+	local function sendReady(now, reason)
+		if now < (smart.readyAt or 0) then
+			return false
+		end
+		smart.readyAt = now + 1.0
+		local res, err = smart.invoke("ready", true)
+		if type(res) == "table" and res.ok == true then
+			smart.phase = "waiting"
+			smart.readyTries = (smart.readyTries or 0) + 1
+			p5log(string.format("SmartTrade: READY sent (%s) slots=%d added=%d -> ok=true", tostring(reason), smart.offeredCount or 0, smart.batchAdded or 0))
+			smart.setStatus("READY sent - waiting target READY", true)
+			return true
+		end
+		local msg = (type(res) == "table" and res.msg) or tostring(err or "no response")
+		smart.readyFailLog = (smart.readyFailLog or 0) + 1
+		if smart.readyFailLog <= 3 or smart.readyFailLog % 10 == 0 then
+			p5log("SmartTrade: READY failed -> " .. tostring(msg) .. " (try " .. tostring(smart.readyFailLog) .. ")")
+		end
+		smart.phase = "adding"
+		smart.readyAt = now + 1.5
+		smart.setStatus("READY failed: " .. tostring(msg), true)
+		return false
+	end
+	local lastModCheck = 0
+	while true do
+		task.wait(0.2)
+		if not PD or not Pets or not Meta then
+			if os.clock() - lastModCheck > 10 then
+				lastModCheck = os.clock()
+				loadWorkerMods()
+			end
+		end
+		local now = os.clock()
+		if not smart.on then
+			if smart.phase ~= "idle" or smart.activeName ~= "" then
+				smart.phase = "idle"
+				smart.activeName = ""
+				smart.plan = nil
+				smart.offered = {}
+				smart.offeredCount = 0
+				smart.skipped = {}
+			end
+			smart.seenDone = smart.doneSeq
+			smart.seenClosed = smart.closedSeq
+			smart.seenFailed = smart.failedSeq
+			smart.seenDeclined = smart.declinedSeq
+			smart.setStatus("OFF", true)
+		else
+			if smart.doneSeq > smart.seenDone then
+				smart.seenDone = smart.doneSeq
+				smart.seenClosed = smart.closedSeq
+				smart.seenFailed = smart.failedSeq
+				smart.seenDeclined = smart.declinedSeq
+				local got = type(smart.lastDone) == "table" and smart.lastDone.got or nil
+				local gGear = type(got) == "table" and type(got.gear) == "table" and #got.gear or 0
+				local gPet = type(got) == "table" and type(got.pets) == "table" and #got.pets or 0
+				local gEgg = type(got) == "table" and type(got.eggs) == "table" and #got.eggs or 0
+				local gChar = type(got) == "table" and type(got.chars) == "table" and #got.chars or 0
+				p5log(string.format("SmartTrade: trade COMPLETE got[gear=%d pet=%d eggStack=%d char=%d] -> next batch in %.1fs", gGear, gPet, gEgg, gChar, smart.batchDelay))
+				smart.phase = "cooldown"
+				smart.nextAt = now + smart.batchDelay
+				smart.activeName = ""
+				smart.plan = nil
+				smart.offered = {}
+				smart.offeredCount = 0
+				smart.skipped = {}
+				smart.readyAt = 0
+				smart.readyFailLog = 0
+				smart.setStatus("trade complete - refreshing bag...", true)
+			elseif smart.failedSeq > smart.seenFailed then
+				smart.seenFailed = smart.failedSeq
+				smart.seenClosed = smart.closedSeq
+				smart.seenDeclined = smart.declinedSeq
+				local msg = type(smart.lastFailed) == "table" and smart.lastFailed.msg or "?"
+				p5log("SmartTrade: trade FAILED: " .. tostring(msg) .. " -> retry in " .. tostring(smart.askCooldown) .. "s")
+				smart.phase = "cooldown"
+				smart.nextAt = now + smart.askCooldown
+				smart.activeName = ""
+				smart.plan = nil
+				smart.skipped = {}
+				smart.offered = {}
+				smart.offeredCount = 0
+				smart.setStatus("failed: " .. tostring(msg), true)
+			elseif smart.closedSeq > smart.seenClosed then
+				smart.seenClosed = smart.closedSeq
+				smart.seenDeclined = smart.declinedSeq
+				local msg = type(smart.lastClosed) == "table" and smart.lastClosed.msg or "closed"
+				if smart.phase ~= "cooldown" then
+					p5log("SmartTrade: trade CLOSED: " .. tostring(msg) .. " -> retry in " .. tostring(smart.askCooldown) .. "s")
+					smart.phase = "cooldown"
+					smart.nextAt = now + smart.askCooldown
+				end
+				smart.activeName = ""
+				smart.plan = nil
+				smart.skipped = {}
+				smart.offered = {}
+				smart.offeredCount = 0
+				smart.setStatus("closed: " .. tostring(msg), true)
+			elseif smart.declinedSeq > smart.seenDeclined then
+				smart.seenDeclined = smart.declinedSeq
+				local by = type(smart.lastDeclined) == "table" and smart.lastDeclined.by or "?"
+				if smart.phase == "waitingAsk" or smart.phase == "cooldown" or smart.phase == "idle" then
+					p5log("SmartTrade: target DECLINED request (" .. tostring(by) .. ") -> retry in " .. tostring(smart.askCooldown) .. "s")
+					smart.phase = "cooldown"
+					smart.nextAt = now + smart.askCooldown
+					smart.setStatus("declined by " .. tostring(by), true)
+				end
+			end
+
+			local room = smart.room
+			if type(room) == "table" and smart.roomIsTarget(room) then
+				if smart.activeName ~= "trade" then
+					smart.activeName = "trade"
+					smart.phase = "adding"
+					smart.offered = {}
+					smart.offeredCount = 0
+					smart.skipped = {}
+					smart.syncedSeq = -1
+					smart.readyAt = 0
+					smart.readyFailLog = 0
+					smart.batchAdded = 0
+					smart.batchFailed = 0
+					smart.plan = nil
+					local pname = tostring(room.partner or "?")
+					p5log("SmartTrade: trade opened with " .. pname .. " - adding selected items")
+					smart.setStatus("trade open with " .. pname .. " - adding...", true)
+				end
+				if smart.roomSeq ~= smart.syncedSeq then
+					smart.syncedSeq = smart.roomSeq
+					smart.syncOffer(room)
+				end
+				if room.youReady then
+					smart.phase = "waiting"
+					if room.countdown then
+						smart.setStatus("BOTH READY - completing...", true)
+					else
+						smart.setStatus("READY sent - waiting target READY", true)
+					end
+				elseif room.countdown then
+					smart.setStatus("BOTH READY - completing...", true)
+				elseif smart.phase == "waiting" then
+					if now >= (smart.readyAt or 0) then
+						smart.phase = "adding"
+					end
+				end
+				if smart.phase == "adding" then
+					if now < (smart.readyAt or 0) then
+						smart.setStatus("waiting READY ack...", true)
+					else
+						if not smart.plan then
+							smart.plan = smart.scan(PD, Pets, Meta)
+						end
+						local plan = smart.plan
+						if not plan then
+							smart.setStatus("bag data unavailable - waiting", true)
+						else
+							local nextItem = nil
+							if (smart.offeredCount or 0) < smart.maxSlots then
+								for _, it in ipairs(plan.gear) do
+									local kk = "gear:" .. tostring(it.id)
+									if not smart.offered[kk] and not smart.skipped[kk] then
+										nextItem = it
+										break
+									end
+								end
+								if not nextItem then
+									for _, it in ipairs(plan.pet) do
+										local kk = "pet:" .. tostring(it.id)
+										if not smart.offered[kk] and not smart.skipped[kk] then
+											nextItem = it
+											break
+										end
+									end
+								end
+								if not nextItem then
+									for _, it in ipairs(plan.item) do
+										local kk = "egg:" .. tostring(it.key)
+										if not smart.offered[kk] and not smart.skipped[kk] then
+											nextItem = it
+											break
+										end
+									end
+								end
+							end
+							if nextItem then
+								local key = ""
+								local res, err
+								if nextItem.kind == "gear" then
+									key = "gear:" .. tostring(nextItem.id)
+									res, err = smart.invoke("add", "gear", nextItem.id)
+								elseif nextItem.kind == "pet" then
+									key = "pet:" .. tostring(nextItem.id)
+									res, err = smart.invoke("add", "pet", nextItem.id)
+								else
+									key = "egg:" .. tostring(nextItem.key)
+									res, err = smart.invoke("add", "egg", nextItem.key, nextItem.n)
+								end
+								if type(res) == "table" and res.ok == true then
+									smart.offered[key] = true
+									smart.offeredCount = (smart.offeredCount or 0) + 1
+									smart.batchAdded = (smart.batchAdded or 0) + 1
+									smart.setStatus(string.format("adding %s (%d/%d slots, batch +%d)", tostring(nextItem.kind), smart.offeredCount, smart.maxSlots, smart.batchAdded), true)
+								else
+									local msg = (type(res) == "table" and res.msg) or tostring(err or "no response")
+									smart.batchFailed = (smart.batchFailed or 0) + 1
+									p5log("SmartTrade: add " .. tostring(nextItem.kind) .. " " .. tostring(nextItem.id or nextItem.key) .. " -> ok=false msg=" .. tostring(msg))
+									if (smart.offeredCount or 0) > 0 then
+										smart.forceReady = true
+										smart.setStatus("add refused (" .. tostring(msg) .. ") - finishing batch", true)
+									else
+										smart.skipped[key] = true
+										smart.setStatus("add refused (" .. tostring(msg) .. ") - skipping", true)
+									end
+								end
+							end
+							if smart.forceReady then
+								smart.forceReady = false
+								if (smart.offeredCount or 0) > 0 then
+									sendReady(now, "add refused")
+								else
+									smart.invoke("cancel")
+									smart.phase = "cooldown"
+									smart.nextAt = now + smart.askCooldown
+									smart.activeName = ""
+									p5log(string.format("SmartTrade: %s -> cancel", smart.noTradeText(plan)))
+								end
+							elseif (not nextItem) or (smart.offeredCount or 0) >= smart.maxSlots then
+								if (smart.offeredCount or 0) > 0 then
+									sendReady(now, (smart.offeredCount or 0) >= smart.maxSlots and "slots full" or "batch all added")
+								else
+									p5log(string.format("SmartTrade: %s -> cancel", smart.noTradeText(plan)))
+									smart.invoke("cancel")
+									smart.phase = "cooldown"
+									smart.nextAt = now + smart.askCooldown
+									smart.activeName = ""
+								end
+							end
+						end
+					end
+				end
+			elseif room ~= nil then
+				smart.setStatus("another trade window open - ignored", true)
+			else
+				smart.activeName = ""
+				smart.plan = nil
+				if smart.phase ~= "waitingAsk" and smart.phase ~= "cooldown" then
+					smart.phase = "idle"
+				end
+				if smart.phase == "waitingAsk" then
+					if now - (smart.lastInvCheck or 0) >= 1 then
+						smart.lastInvCheck = now
+						if PD and Pets and Meta then
+							local chk = smart.scan(PD, Pets, Meta)
+							if chk and chk.total == 0 then
+								smart.invoke("cancel")
+								smart.phase = "idle"
+								smart.setStatus(smart.noTradeText(chk))
+							end
+						end
+					end
+				end
+				if smart.phase == "waitingAsk" then
+					if now - (smart.askAt or 0) > smart.askTimeout then
+						smart.phase = "idle"
+						p5log("SmartTrade: no ACCEPT after " .. tostring(smart.askTimeout) .. "s -> retry ask")
+					else
+						smart.setStatus("waiting target ACCEPT...", true)
+					end
+				elseif smart.phase == "cooldown" then
+					if now < (smart.nextAt or 0) then
+						smart.setStatus("retrying in " .. string.format("%.1f", math.max(0, (smart.nextAt or 0) - now)) .. "s", true)
+					else
+						smart.phase = "idle"
+					end
+				end
+				if smart.phase == "idle" then
+					ensureConfigTradeTarget()
+					if tradeTarget == nil or tradeTarget <= 0 then
+						local rawCfg = string.gsub(tostring(CONFIG.smartTradeTarget or ""), "^%s+", "")
+						rawCfg = string.gsub(rawCfg, "%s+$", "")
+						if rawCfg ~= "" then
+							smart.setStatus("CONFIG target '" .. rawCfg .. "' not found")
+						else
+							smart.setStatus("no target set")
+						end
+					elseif not smart.targetPlayer() then
+						smart.setStatus("target not in server - waiting")
+					elseif not PD or not Pets or not Meta then
+						smart.setStatus("modules not ready - waiting")
+					else
+						local plan = smart.scan(PD, Pets, Meta)
+						if not plan then
+							smart.setStatus("bag data unavailable - waiting")
+						elseif plan.total == 0 then
+							smart.setStatus(smart.noTradeText(plan))
+						else
+							local res, err = smart.invoke("ask", tradeTarget)
+							if type(res) == "table" and res.ok == true then
+								smart.phase = "waitingAsk"
+								smart.askAt = now
+								local desc = string.format("gear=%d pet=%d itemStack=%d", #plan.gear, #plan.pet, #plan.item)
+								p5log(string.format("SmartTrade: ask (%d) -> ok=true plan[%s]", tradeTarget, desc))
+								smart.setStatus("request sent - waiting target ACCEPT (" .. desc .. ")", true)
+							else
+								local msg = (type(res) == "table" and res.msg) or tostring(err or "no response")
+								p5log("SmartTrade: ask (" .. tostring(tradeTarget) .. ") -> ok=false msg=" .. tostring(msg))
+								smart.phase = "cooldown"
+								smart.nextAt = now + smart.askCooldown
+								smart.setStatus("ask failed: " .. tostring(msg))
+							end
+						end
+					end
+				end
+			end
+		end
 	end
 end)
 end
