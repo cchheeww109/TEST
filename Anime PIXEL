@@ -81,9 +81,23 @@ local CONFIG = getgenv().CONFIG or {
 
 	-- AUTO RAID
 	autoRaid = false, -- ปิดไว้: ให้ SmartPlay คุม Story/Raid ตามเลเวลเอง
-	raidBoss = "rb_golem", -- "raid_gun" / "rb_golem" / "rb_twin"
+	raidBoss = "rb_golem", -- "raid_gun" / "rb_golem" / "rb_twin" / "krampus" (Winter solo event)
 	raidLevel = 2, -- 1 ถึง 3
 	raidDelay = 5, -- วินาที
+
+	-- AUTO KEEP / AUTO SELL GEAR (Gear remote: autokeep / salvagemany)
+	autoKeepGear = true, -- true = sync server autokeep for new gear drops
+	gearKeepTiers = { -- tiers to KEEP per rarity (S,A,B,C,D; "" = salvage all tiers)
+		common = "",
+		epic = "",
+		legendary = "S",
+		mythic = "SABCD",
+	},
+	gearKeepRetry = 30, -- seconds before retrying failed/changed autokeep sync
+	autoSellGear = true, -- true = auto salvage unwanted bag gear
+	sellGearMaxRarity = 1, -- 1=common, 3=epic, 4=legendary, 5=mythic (limited/secret/divine never sold)
+	sellGearInterval = 30, -- seconds between bag auto-sell scans
+	sellGearBatch = 100, -- max item ids per salvagemany request
 
 	-- DATA FEED (ดึงข้อมูลผู้เล่นจาก server ผ่าน Client.PlayerData)
 	dataFeed = false, -- true = เริ่ม feed data อัตโนมัติตอนโหลด
@@ -2425,6 +2439,11 @@ local RAID_BOSS_NAMES = {
 	"raid_gun",
 	"rb_golem",
 	"rb_twin",
+	"krampus",
+}
+
+local RAID_BOSS_ACTIONS = {
+	krampus = "soloWinter",
 }
 
 raidConfig = {
@@ -2441,9 +2460,11 @@ for i, name in ipairs(RAID_BOSS_NAMES) do
 end
 
 local function currentRaidCfg()
+	local boss = RAID_BOSS_NAMES[raidConfig.bossIndex]
 	return {
-		boss = RAID_BOSS_NAMES[raidConfig.bossIndex],
+		boss = boss,
 		diff = raidConfig.diff,
+		action = RAID_BOSS_ACTIONS[boss] or "create",
 	}
 end
 
@@ -2466,8 +2487,9 @@ local function raidInvoke(...)
 end
 
 local function raidCreate(cfg)
-	print("[PassUnlocker] Raid create -> boss=" .. tostring(cfg.boss) .. " level=" .. tostring(cfg.diff))
-	return raidInvoke("create", cfg.diff, cfg.boss)
+	local action = cfg.action or "create"
+	print("[PassUnlocker] Raid create -> action=" .. tostring(action) .. " boss=" .. tostring(cfg.boss) .. " level=" .. tostring(cfg.diff))
+	return raidInvoke(action, cfg.diff, cfg.boss)
 end
 
 local function raidStart()
@@ -2685,23 +2707,61 @@ local function smartPlayLeaveRaid()
 	raidState.state = nil
 end
 
-local function smartPlayApplyGearAutoKeep()
-	local ok, res = pcall(function()
-		local remote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Gear", 5)
-		return remote:InvokeServer("autokeep", {
-			common = "",
-			epic = "",
-			legendary = "SA",
-			mythic = "SABCD",
-		})
-	end)
-	if ok and type(res) == "table" and res.ok then
-		logEvent("SmartPlay: gear autokeep set (mythic=SABCD legendary=SA)")
+env._gearKeepEnabled = CONFIG.autoKeepGear == true
+env._gearKeepSync = { at = 0, ok = false, sig = nil }
+
+local function gearAutoKeepPayload()
+	local t = type(CONFIG.gearKeepTiers) == "table" and CONFIG.gearKeepTiers or {}
+	return {
+		common = tostring(t.common or ""),
+		epic = tostring(t.epic or ""),
+		legendary = tostring(t.legendary or ""),
+		mythic = tostring(t.mythic or ""),
+	}
+end
+
+env._applyGearAutoKeep = function(force, source)
+	if force ~= true and env._gearKeepEnabled ~= true then
+		return false
+	end
+	local payload = gearAutoKeepPayload()
+	local sig = payload.common .. "|" .. payload.epic .. "|" .. payload.legendary .. "|" .. payload.mythic
+	local sync = env._gearKeepSync
+	local now = os.clock()
+	local retry = tonumber(CONFIG.gearKeepRetry) or 30
+	if force ~= true and sync.ok == true and sync.sig == sig then
 		return true
 	end
+	if force ~= true and (now - (tonumber(sync.at) or 0)) < retry then
+		return sync.ok == true
+	end
+	sync.at = now
+	local ok, res = pcall(function()
+		local remote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Gear", 5)
+		return remote:InvokeServer("autokeep", payload)
+	end)
+	if ok and type(res) == "table" and res.ok then
+		sync.ok = true
+		sync.sig = sig
+		local extra = type(res.extra) == "table" and res.extra or {}
+		local xs = {}
+		for _, k in ipairs({ "common", "epic", "legendary", "mythic" }) do
+			if extra[k] ~= nil then
+				xs[#xs + 1] = k .. "=" .. tostring(extra[k])
+			end
+		end
+		logEvent("Gear autokeep OK [" .. tostring(source or "auto") .. "] keep C='" .. payload.common .. "' E='" .. payload.epic .. "' L='" .. payload.legendary .. "' M='" .. payload.mythic .. "'" .. (#xs > 0 and (" server{" .. table.concat(xs, ", ") .. "}") or ""))
+		return true
+	end
+	sync.ok = false
+	sync.sig = nil
 	local why = ok and (type(res) == "table" and tostring(res.msg or res.out or "not ok") or tostring(res)) or tostring(res)
-	logEvent("SmartPlay: gear autokeep failed: " .. why)
+	logEvent("Gear autokeep failed [" .. tostring(source or "auto") .. "]: " .. why)
 	return false
+end
+
+local function smartPlayApplyGearAutoKeep()
+	return env._applyGearAutoKeep(false, "smartplay") == true
 end
 
 local function smartPlayStartRaid()
@@ -4706,7 +4766,11 @@ p5state = {
 	awaken = CONFIG.autoAwakenTeam == true,
 	crest = CONFIG.autoCrestTeam == true,
 	speed = CONFIG.autoBattleSpeed == true,
-	force = (CONFIG.autoTeamBase == true or CONFIG.autoGearTeam == true or CONFIG.autoUpgradeWornGear == true or CONFIG.autoLevelTeam == true or CONFIG.autoAwakenTeam == true or CONFIG.autoCrestTeam == true),
+	keep = CONFIG.autoKeepGear == true,
+	sell = CONFIG.autoSellGear == true,
+	keepForce = false,
+	sellForce = false,
+	force = (CONFIG.autoTeamBase == true or CONFIG.autoGearTeam == true or CONFIG.autoUpgradeWornGear == true or CONFIG.autoLevelTeam == true or CONFIG.autoAwakenTeam == true or CONFIG.autoCrestTeam == true or CONFIG.autoKeepGear == true or CONFIG.autoSellGear == true),
 }
 p5maxRarity = 5
 
@@ -4731,6 +4795,7 @@ local function addP5Toggle(labelText, key)
 	end)
 	refresh()
 	p5Refresh[#p5Refresh + 1] = refresh
+	return btn
 end
 
 addP5Toggle("AUTO TEAM: BEST BASE STATS", "team")
@@ -4740,6 +4805,49 @@ addP5Toggle("AUTO LEVEL: SCROLLS (team)", "level")
 addP5Toggle("AUTO AWAKEN (team)", "awaken")
 addP5Toggle("AUTO CREST ROLL (team)", "crest")
 addP5Toggle("AUTO SPEED (Setting speed=" .. tostring(CONFIG.battleSpeedValue or 3) .. ")", "speed")
+
+local p5KeepBtn = addP5Toggle("AUTO KEEP: SERVER AUTOKEEP (new drops)", "keep")
+p5KeepBtn.MouseButton1Click:Connect(function()
+	env._gearKeepEnabled = p5state.keep == true
+	p5state.keepForce = p5state.keep == true
+end)
+
+local p5SellBtn = addP5Toggle("AUTO SELL: UNWANTED BAG GEAR", "sell")
+p5SellBtn.MouseButton1Click:Connect(function()
+	p5state.sellForce = p5state.sell == true
+end)
+
+local p5SellRarityBtn
+local p5SellRarityChoices = {
+	{ v = 1, label = "COMMON" },
+	{ v = 3, label = "EPIC" },
+	{ v = 4, label = "LEGEND" },
+	{ v = 5, label = "MYTHIC" },
+}
+local function p5SellRarityLabel(v)
+	v = tonumber(v) or 1
+	for _, c in ipairs(p5SellRarityChoices) do
+		if c.v == v then
+			return c.label
+		end
+	end
+	return "COMMON"
+end
+p5SellRarityBtn = addActionRow("AUTO SELL: UP TO RARITY (tap to cycle)", p5SellRarityLabel(CONFIG.sellGearMaxRarity), function()
+	local cur = tonumber(CONFIG.sellGearMaxRarity) or 1
+	local idx = 1
+	for i, c in ipairs(p5SellRarityChoices) do
+		if c.v == cur then
+			idx = i
+			break
+		end
+	end
+	idx = (idx % #p5SellRarityChoices) + 1
+	CONFIG.sellGearMaxRarity = p5SellRarityChoices[idx].v
+	p5SellRarityBtn.Text = p5SellRarityChoices[idx].label
+	p5state.sellForce = p5state.sell == true
+	p5log("Gear auto-sell max rarity = " .. p5SellRarityChoices[idx].label .. " (R" .. tostring(p5SellRarityChoices[idx].v) .. ")")
+end)
 
 local p5RarityBtn
 p5RarityBtn = addActionRow("CREST: ROLL UNTIL RARITY", tostring(CONFIG.crestMinRarity or 4), function()
@@ -5467,6 +5575,9 @@ smart.refreshUI = function()
 	smart.statusLbl.Text = smart.statusText
 end
 smart.refreshUI()
+env._isSmartTradeActive = function()
+	return smart.on == true or smart.room ~= nil
+end
 
 endCard()
 
@@ -5953,6 +6064,94 @@ task.spawn(function()
 			end
 		end
 		return nil
+	end
+
+	local function gearItemProtected(item)
+		if type(item) ~= "table" then
+			return true
+		end
+		if item.lk == true or item.x == true or item.perfect == true then
+			return true
+		end
+		for _, k in ipairs({ "craft", "crafted", "gift", "gifted", "bound", "noSell", "protected" }) do
+			if item[k] == true then
+				return true
+			end
+		end
+		if type(Equip) ~= "table" then
+			Equip = loadMod("Equip")
+		end
+		if type(Equip) == "table" and type(Equip.Grade) == "function" then
+			local ok, g = pcall(Equip.Grade, item)
+			if ok and type(g) == "table" and g.x == true then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function autoSellBagGearNow(data)
+		local cutoff = tonumber(CONFIG.sellGearMaxRarity) or 0
+		if cutoff <= 0 or type(data.gear) ~= "table" or next(data.gear) == nil then
+			return 0, nil
+		end
+		if cutoff > 5 then
+			cutoff = 5
+		end
+		local worn = {}
+		if type(data.equip) == "table" then
+			for _, slots in pairs(data.equip) do
+				if type(slots) == "table" then
+					for _, id in pairs(slots) do
+						if type(id) == "string" then
+							worn[id] = true
+						end
+					end
+				end
+			end
+		end
+		local ids = {}
+		for id, item in pairs(data.gear) do
+			if type(id) == "string" and type(item) == "table" and not worn[id] then
+				local r = tonumber(item.r) or 1
+				if r >= 1 and r <= cutoff and not gearItemProtected(item) then
+					ids[#ids + 1] = id
+				end
+			end
+		end
+		if #ids == 0 then
+			return 0, nil
+		end
+		table.sort(ids)
+		local batch = math.floor(tonumber(CONFIG.sellGearBatch) or 100)
+		if batch < 1 then
+			batch = 1
+		end
+		if batch > 200 then
+			batch = 200
+		end
+		local send = {}
+		for i = 1, math.min(#ids, batch) do
+			send[i] = ids[i]
+		end
+		local res, err = call("Gear", "salvagemany", send)
+		if err == nil and type(res) == "table" and res.ok then
+			local extra = type(res.extra) == "table" and res.extra or {}
+			local n = tonumber(extra.n) or 0
+			local removed = 0
+			if n >= #send then
+				for _, id in ipairs(send) do
+					if data.gear[id] ~= nil then
+						data.gear[id] = nil
+						removed = removed + 1
+					end
+				end
+			end
+			p5log("Gear auto-sell: n=" .. tostring(n) .. "/" .. tostring(#send) .. " gems=+" .. tostring(extra.gems or 0) .. " ore=+" .. tostring(extra.ore or 0) .. " maxR=" .. tostring(cutoff) .. " removed=" .. tostring(removed))
+			return n, nil
+		end
+		local why = err and tostring(err) or (type(res) == "table" and tostring(res.msg or res.out or "not ok") or tostring(res))
+		return 0, why
 	end
 
 	local function fmt(r, err)
@@ -7147,6 +7346,7 @@ end
 
 	local lastMaint = 0
 local lastCrest = 0
+local lastGearSell = 0
 local lastSpeedFire = 0
 local speedLogged = false
 local readyLogged = false
@@ -7345,6 +7545,14 @@ local readyLogged = false
 		end
 		local data = getData()
 		if data ~= nil then
+			if p5state.keep == true and type(env._applyGearAutoKeep) == "function" then
+				local forceKeep = p5state.keepForce == true
+				p5state.keepForce = false
+				local okK, errK = pcall(env._applyGearAutoKeep, forceKeep, "worker")
+				if not okK then
+					p5log("Gear autokeep error: " .. tostring(errK))
+				end
+			end
 			local anyMaint = p5state.team or p5state.gear or p5state.upgrade or p5state.level or p5state.awaken
 			elemState.busy = (elemState.running == true and (elemState.fighting == true or elemState.session == true or elemState.teamSwapped == true))
 			if elemState.busy == true then
@@ -7362,6 +7570,29 @@ local readyLogged = false
 				local ok, err = pcall(doCrestRoll, data)
 				if not ok then
 					p5log("Crest error: " .. tostring(err))
+				end
+			end
+			if elemState.busy ~= true and p5state.sell == true then
+				local interval = tonumber(CONFIG.sellGearInterval) or 30
+				if interval < 5 then
+					interval = 5
+				end
+				if p5state.sellForce == true or (now - lastGearSell) >= interval then
+					p5state.sellForce = false
+					lastGearSell = now
+					local tradeBusy = false
+					if type(env._isSmartTradeActive) == "function" then
+						local okT, bT = pcall(env._isSmartTradeActive)
+						tradeBusy = okT and bT == true
+					end
+					if not tradeBusy then
+						local okA, nA, errA = pcall(autoSellBagGearNow, data)
+						if not okA then
+							p5log("Gear auto-sell error: " .. tostring(nA))
+						elseif errA ~= nil then
+							p5log("Gear auto-sell failed: " .. tostring(errA))
+						end
+					end
 				end
 			end
 		end
