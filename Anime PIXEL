@@ -1,7 +1,7 @@
 -- ============================================================
 --  CONFIG  |  ตั้งค่าเปิด/ปิดฟังก์ชันทั้งหมด (true = เปิด, false = ปิด)
 -- ============================================================
-local CONFIG = getgenv().CONFIG or {
+local CONFIG = {
 	-- Gamepass
 	unlockPasses = true,
 
@@ -27,10 +27,12 @@ local CONFIG = getgenv().CONFIG or {
 	smartPlayMinGems = 1000, -- เพชรขั้นต่ำก่อน summon x10 (น้อยกว่านี้ = รอเพชร)
 	smartPlayInterval = 3, -- วินาทีระหว่างการตัดสินใจแต่ละรอบ
 
-	-- AUTO CODE
+	-- AUTO CODE (always on)
 	autoCode = true,
 	codeList = {
-		"310KCCU",
+		"PIXELMAS",
+		"CONTRACTQUEEN",
+                "310KCCU",
 		"200KCCU",
 		"150KCCU",
 		"100KCCU",
@@ -54,7 +56,7 @@ local CONFIG = getgenv().CONFIG or {
 	guildBossDelay = 2, -- วินาทีระหว่างตรวจ/ยิงซ้ำตอนกำลังตี
 	guildBossIdleDelay = 10, -- วินาทีระหว่างเช็คตอนรอสิทธิ์ (tries หมด/บอสตาย)
 	-- AUTO RAID ELEMENTAL (RAID tab: ลุย Elemental Rush 3 ครั้ง/ด่าน/วัน + eq unit ธาตุที่ชนะบอสเฉพาะตอนลงด่าน)
-	autoElemRush = true, -- true = เริ่ม AUTO RAID ELEMENTAL ตอนโหลด (สวิตช์ค้าง ON)
+	autoElemRush = false, -- true = เริ่ม AUTO RAID ELEMENTAL ตอนโหลด (สวิตช์ค้าง ON)
 	elemRushIdleDelay = 30, -- วินาทีระหว่างเช็คตอนรอ/โควต้าวันนี้ครบ
 	elemRushFightTimeout = 240, -- วินาทีรอผล elemental ก่อนถือว่า timeout
 	elemAutoBattle = true, -- true = ยิง Setting:FireServer("auto", true) ก่อนเริ่ม elemental (auto-battle)
@@ -81,9 +83,21 @@ local CONFIG = getgenv().CONFIG or {
 
 	-- AUTO RAID
 	autoRaid = false, -- ปิดไว้: ให้ SmartPlay คุม Story/Raid ตามเลเวลเอง
-	raidBoss = "rb_golem", -- "raid_gun" / "rb_golem" / "rb_twin" / "krampus" (Winter solo event)
+	raidBoss = "krampus", -- "raid_gun" / "rb_golem" / "rb_twin" / "krampus" (Winter solo event)
 	raidLevel = 2, -- 1 ถึง 3
 	raidDelay = 5, -- วินาที
+
+	-- ===== PATCH47: SMART AUTO RAID leave + re-enter =====
+	raidLobbyTimeout = 25, -- leave + re-enter if stuck in raid lobby this many seconds
+	raidVoteTimeout = 30, -- leave + re-enter if stuck in raid vote this many seconds
+	raidFightIdleTimeout = 240, -- PATCH50: some bosses (rb_twin) take >90s; leave only if fight has no party events this long
+	raidReenterDelay = 2, -- cooldown after leaving before creating a new raid party
+
+	-- ===== PATCH47: AUTO WORLD BOSS (RAID tab) =====
+	autoWorldBoss = true, -- true = check World Boss spawn -> pause/leave raid -> fight -> resume SmartPlay/Auto Raid
+	worldBossAutoBattle = true, -- fire Setting auto=true before world boss fight
+	worldBossCheckInterval = 3, -- seconds between WorldBoss view checks
+	worldBossFightTimeout = 180, -- safety timeout per world boss fight
 
 	-- AUTO KEEP / AUTO SELL GEAR (Gear remote: autokeep / salvagemany)
 	autoKeepGear = true, -- true = sync server autokeep for new gear drops
@@ -138,17 +152,20 @@ local CONFIG = getgenv().CONFIG or {
 	crestRollDelay = 1.5,
 
 	-- ===== PATCH38: AUTO SMART TRADE (TRADE tab) =====
-	smartTrade = false, -- true = เริ่ม Smart Trade อัตโนมัติตอนโหลด (ต้องตั้ง target ก่อน)
-	smartTradeTarget = "", -- ชื่อผู้เล่น, @username, หรือ UserID สำหรับ Smart Trade (เว้นว่าง = ตั้งใน UI)
+	smartTrade = true, -- true = เริ่ม Smart Trade อัตโนมัติตอนโหลด (ต้องตั้ง target ก่อน)
+	smartTradeTarget = "@overkill11101", -- ชื่อผู้เล่น, @username, หรือ UserID สำหรับ Smart Trade (เว้นว่าง = ตั้งใน UI)
 	smartTradeGear = true, -- true = เทรด gear ที่เข้าเงื่อนไข
-	smartTradePet = true, -- true = เทรด pet ที่เข้าเงื่อนไข
+	smartTradePet = false, -- true = เทรด pet ที่เข้าเงื่อนไข
 	smartTradeItem = true, -- true = เทรด item/egg ทั้งหมด
-	smartTradeGearMinRarity = 4, -- rarity ขั้นต่ำของ gear (4 = legendary+ ขึ้นไป; server รับ legendary+)
+	smartTradeGearMinRarity = 7, -- rarity ขั้นต่ำของ gear (4 = legendary+ ขึ้นไป; server รับ legendary+)
 	smartTradePetMinRarity = 1, -- rarity ขั้นต่ำของ pet (1 = ทุก rarity)
 	smartTradeMaxSlots = 8, -- จำนวนช่องต่อเทรด (ถ้า server เต็มก่อนจะ ready ส่งของชุดนี้ก่อน)
 	smartTradeBatchDelay = 2, -- วินาทีรอหลังเทรดเสร็จก่อนเริ่มเทรดชุดถัดไป
 	smartTradeAskCooldown = 6, -- วินาทีรอก่อนส่ง ask ใหม่หลังถูกปฏิเสธ/ผิดพลาด
 	smartTradeAskTimeout = 20, -- วินาทีรอ target กดรับคำขอ
+
+	-- ===== PATCH46: SMART AUTO ACCEPT TRADE =====
+	autoAcceptTrade = true, -- true = accept incoming trade requests, wait their READY then press our READY
 }
 
 local Players = game:GetService("Players")
@@ -2040,6 +2057,7 @@ local function getCodeRemote()
 end
 
 local CODE_LIST = CONFIG.codeList
+local CODE_GAP = 3
 
 local function redeemCode(code)
 	local remote = getCodeRemote()
@@ -2047,37 +2065,51 @@ local function redeemCode(code)
 		warn("[PassUnlocker] Code remote not found")
 		return false
 	end
-	local ok, result = pcall(function()
-		return remote:InvokeServer(code)
-	end)
-	if not ok then
-		warn("[PassUnlocker] Code " .. code .. " error: " .. tostring(result))
-		return false
-	end
-	if type(result) == "table" then
-		if result.ok then
-			print("[PassUnlocker] Code " .. code .. " OK")
-			return true
+	for attempt = 1, 3 do
+		local ok, result = pcall(function()
+			return remote:InvokeServer(code)
+		end)
+		if not ok then
+			warn("[PassUnlocker] Code " .. code .. " error: " .. tostring(result))
+			return false
+		end
+		if type(result) == "table" then
+			if result.ok then
+				print("[PassUnlocker] Code " .. code .. " OK")
+				return true
+			end
+			local msg = tostring(result.msg or result.err or "unknown")
+			local low = string.lower(msg)
+			if string.find(low, "slow", 1, true) or string.find(low, "wait", 1, true) or string.find(low, "moment", 1, true) or string.find(low, "later", 1, true) then
+				print("[PassUnlocker] Code " .. code .. " rate limited (try " .. tostring(attempt) .. "): " .. msg)
+				task.wait(4)
+			else
+				print("[PassUnlocker] Code " .. code .. " failed: " .. msg)
+				return false
+			end
 		else
-			print("[PassUnlocker] Code " .. code .. " failed: " .. tostring(result.msg or "unknown"))
+			print("[PassUnlocker] Code " .. code .. " result:", result)
 			return false
 		end
 	end
-	print("[PassUnlocker] Code " .. code .. " result:", result)
+	print("[PassUnlocker] Code " .. code .. " failed: rate limited")
 	return false
 end
 
 function redeemAllCodes()
 	for _, code in ipairs(CODE_LIST) do
 		redeemCode(code)
-		task.wait(1)
+		task.wait(CODE_GAP)
 	end
 	print("[PassUnlocker] Auto Code finished")
 end
 
 currentPage = pages.claim
 beginCard("CLAIM & CODES")
-addActionRow("AUTO CODE (" .. #CODE_LIST .. " codes)", "RUN", redeemAllCodes)
+local codeBtn = addActionRow("AUTO CODE: ALWAYS ON (" .. #CODE_LIST .. " codes)", "ON", function()
+	task.spawn(redeemAllCodes)
+end)
+codeBtn.BackgroundColor3 = UI.green
 
 end
 -- ===== Auto Claim (RemoteFunction: ReplicatedStorage.Remotes.Claim) =====
@@ -2134,15 +2166,22 @@ local function doClaim(action, quiet)
 				end
 			end
 		end
-		p5log(string.format(
-			"Claim[%s]: tokens=%s gems=%s ore=%s eggs=%s gear=%s",
-			action,
-			tostring(reward.tokens or 0),
-			tostring(reward.gems or 0),
-			tostring(reward.ore or 0),
-			tostring(reward.eggs or 0),
-			tostring(gearCount)
-		))
+		local tokens = tonumber(reward.tokens) or 0
+		local rgems = tonumber(reward.gems) or 0
+		local ore = tonumber(reward.ore) or 0
+		local eggs = tonumber(reward.eggs) or 0
+		local hasAny = tokens > 0 or rgems > 0 or ore > 0 or eggs > 0 or gearCount > 0
+		if hasAny or not quiet then
+			p5log(string.format(
+				"Claim[%s]: tokens=%s gems=%s ore=%s eggs=%s gear=%s",
+				action,
+				tostring(tokens),
+				tostring(rgems),
+				tostring(ore),
+				tostring(eggs),
+				tostring(gearCount)
+			))
+		end
 		return true
 	end
 	if not quiet then
@@ -2157,6 +2196,7 @@ end
 
 function autoClaimLoop(myId)
 	while claimState.running and claimState.runId == myId do
+		doClaim("daily", true)
 		doClaim("offline", true)
 		doClaim("all", true)
 		local waited = 0
@@ -2168,7 +2208,7 @@ function autoClaimLoop(myId)
 	p5log("Auto Claim stopped")
 end
 
-local claimBtn = addActionRow("AUTO CLAIM (offline+all every " .. claimState.delay .. "s)", "OFF", function() end)
+local claimBtn = addActionRow("AUTO CLAIM (daily+offline+all every " .. claimState.delay .. "s)", "OFF", function() end)
 function refreshClaimRow()
 	claimBtn.Text = claimState.running and "ON" or "OFF"
 	claimBtn.BackgroundColor3 = claimState.running and UI.green or UI.off
@@ -2189,6 +2229,9 @@ claimBtn.MouseButton1Click:Connect(function()
 end)
 refreshClaimRow()
 
+addActionRow("CLAIM DAILY (gems/ore/eggs/gear)", "GO", function()
+	doClaim("daily")
+end)
 addActionRow("CLAIM OFFLINE (tokens/gems/ore/eggs)", "GO", function()
 	doClaim("offline")
 end)
@@ -2407,6 +2450,13 @@ local raidState = {
 	partyConn = nil,
 	lastEvent = 0,
 	state = nil,
+	boss = nil,
+	diff = nil,
+	stateAt = 0,
+	reenterAt = 0,
+	reenterCount = 0,
+	fightStarted = false,
+	pendingAdvance = false,
 }
 local function ensurePartyListener()
 	if raidState.partyConn then
@@ -2417,16 +2467,31 @@ local function ensurePartyListener()
 		raidState.partyConn = remote.OnClientEvent:Connect(function(a, b)
 			raidState.lastEvent = os.clock()
 			if a == "closed" then
+				if raidState.fightStarted == true then
+					raidState.pendingAdvance = true
+				end
+				raidState.fightStarted = false
 				raidState.inParty = false
 				raidState.autoSent = false
 				raidState.state = nil
+				raidState.boss = nil
+				raidState.diff = nil
+				raidState.stateAt = 0
 			elseif a == "auto" then
 				raidState.inParty = true
 				raidState.autoSent = true
 				raidState.state = "auto"
+				raidState.stateAt = os.clock()
 			elseif type(b) == "table" then
 				raidState.inParty = true
 				raidState.state = b.state
+				raidState.stateAt = os.clock()
+				if b.boss ~= nil then
+					raidState.boss = b.boss
+				end
+				if b.diff ~= nil then
+					raidState.diff = b.diff
+				end
 			end
 		end)
 	end)
@@ -2445,6 +2510,81 @@ local RAID_BOSS_NAMES = {
 local RAID_BOSS_ACTIONS = {
 	krampus = "soloWinter",
 }
+
+-- PATCH48: LV 25-35 Smart Auto Raid rotates all standard raid bosses at Lv1
+local RAID_ROTATION = { "raid_gun", "rb_golem", "rb_twin" }
+local raidCycle = { index = 1, advances = 0, lastLogged = nil }
+
+local function raidCurrentLevel()
+	local lvl = nil
+	if env.DataFeed and type(env.DataFeed.get) == "function" then
+		local ok, snap = pcall(env.DataFeed.get)
+		if ok and type(snap) == "table" then
+			lvl = tonumber(snap.level)
+		end
+	end
+	if lvl == nil then
+		lvl = tonumber(env._smartPlayLevel)
+	end
+	return lvl
+end
+
+local function raidRotationActive()
+	local lvl = raidCurrentLevel()
+	return lvl ~= nil and lvl >= 25 and lvl <= 35
+end
+
+local function smartRaidTargetCfg()
+	if raidRotationActive() then
+		if raidCycle.index < 1 or raidCycle.index > #RAID_ROTATION then
+			raidCycle.index = 1
+		end
+		local boss = RAID_ROTATION[raidCycle.index]
+		return {
+			boss = boss,
+			diff = 1,
+			action = RAID_BOSS_ACTIONS[boss] or "create",
+			rotate = true,
+			idx = raidCycle.index,
+			total = #RAID_ROTATION,
+			lvl = raidCurrentLevel(),
+		}
+	end
+	local boss = RAID_BOSS_NAMES[raidConfig.bossIndex]
+	return {
+		boss = boss,
+		diff = raidConfig.diff,
+		action = RAID_BOSS_ACTIONS[boss] or "create",
+		rotate = false,
+		lvl = raidCurrentLevel(),
+	}
+end
+
+local function raidAdvanceCycle()
+	local lvl = raidCurrentLevel()
+	if lvl ~= nil and lvl >= 25 and lvl <= 35 then
+		raidCycle.index = (raidCycle.index % #RAID_ROTATION) + 1
+		raidCycle.advances = (tonumber(raidCycle.advances) or 0) + 1
+		if env._refreshRaidRotationRow then
+			pcall(env._refreshRaidRotationRow)
+		end
+		logEvent("AutoRaid: next boss -> " .. tostring(RAID_ROTATION[raidCycle.index]) .. " Lv1 (cycle " .. tostring(raidCycle.advances) .. ")")
+	end
+end
+
+local function raidLogTarget(cfg)
+	local tag = tostring(cfg.boss) .. " Lv" .. tostring(cfg.diff)
+	if cfg.rotate then
+		tag = tag .. " [rotate " .. tostring(cfg.idx) .. "/" .. tostring(cfg.total) .. "]"
+	end
+	if raidCycle.lastLogged ~= tag then
+		raidCycle.lastLogged = tag
+		logEvent("AutoRaid: target " .. tag)
+		if env._refreshRaidRotationRow then
+			pcall(env._refreshRaidRotationRow)
+		end
+	end
+end
 
 raidConfig = {
 	bossIndex = 1,
@@ -2486,6 +2626,85 @@ local function raidInvoke(...)
 	return result
 end
 
+local function raidBossMatches(want, got)
+	if want == nil or got == nil then
+		return true
+	end
+	local wantS = tostring(want)
+	local gotS = tostring(got)
+	if gotS == wantS then
+		return true
+	end
+	pcall(function()
+		local shared = require(ReplicatedStorage:WaitForChild("Shared", 5):WaitForChild("Raid", 5))
+		if type(shared.Boss) == "function" then
+			local idx = shared.Boss(got)
+			local b = shared.Bosses and shared.Bosses[idx]
+			if type(b) == "table" and b.key then
+				gotS = tostring(b.key)
+			end
+		elseif type(shared.Bosses) == "table" then
+			local b = shared.Bosses[got]
+			if type(b) == "table" and b.key then
+				gotS = tostring(b.key)
+			end
+		end
+	end)
+	if gotS == wantS then
+		return true
+	end
+	return string.lower(gotS) == string.lower(wantS)
+end
+
+local function raidPartyMismatch(cfg)
+	cfg = cfg or currentRaidCfg()
+	if raidState.diff ~= nil and tonumber(raidState.diff) ~= nil and tonumber(cfg.diff) ~= nil and tonumber(raidState.diff) ~= tonumber(cfg.diff) then
+		return "level " .. tostring(raidState.diff) .. " ~= " .. tostring(cfg.diff)
+	end
+	if raidState.boss ~= nil and not raidBossMatches(cfg.boss, raidState.boss) then
+		return "boss " .. tostring(raidState.boss) .. " ~= " .. tostring(cfg.boss)
+	end
+	return nil
+end
+
+local function raidResetState()
+	raidState.inParty = false
+	raidState.autoSent = false
+	raidState.state = nil
+	raidState.boss = nil
+	raidState.diff = nil
+	raidState.stateAt = 0
+	raidState.fightStarted = false
+end
+
+local function raidLeaveReenter(reason)
+	local now = os.clock()
+	if now < (tonumber(raidState.reenterAt) or 0) then
+		return false
+	end
+	local waitS = tonumber(CONFIG.raidReenterDelay) or 2
+	if waitS < 1 then
+		waitS = 1
+	end
+	raidState.reenterAt = now + waitS
+	raidState.reenterCount = (tonumber(raidState.reenterCount) or 0) + 1
+	logEvent("AutoRaid: LEAVE + re-enter (" .. tostring(reason) .. ")")
+	pcall(raidInvoke, "leave")
+	raidResetState()
+	raidState.lastEvent = now
+	return true
+end
+
+-- PATCH49: server raidAuto OFF so the game exits the raid after the result;
+-- our own loop then creates the next rotation target.
+local function raidAutoOff()
+	setRaidAuto(false)
+	if not raidState.autoOffLogged then
+		raidState.autoOffLogged = true
+		logEvent("AutoRaid: server auto OFF -> exit raid after result")
+	end
+end
+
 local function raidCreate(cfg)
 	local action = cfg.action or "create"
 	print("[PassUnlocker] Raid create -> action=" .. tostring(action) .. " boss=" .. tostring(cfg.boss) .. " level=" .. tostring(cfg.diff))
@@ -2497,13 +2716,15 @@ local function raidStart()
 end
 
 local function raidStartRetry()
+	local why = nil
 	for attempt = 1, 6 do
 		local startRes = raidStart()
 		if type(startRes) == "table" and startRes.ok then
 			raidState.state = "fight"
+			raidState.stateAt = os.clock()
+			raidState.fightStarted = true
 			return true, startRes
 		end
-		local why
 		if type(startRes) == "table" then
 			why = tostring(startRes.msg or startRes.out or "?")
 		else
@@ -2513,11 +2734,14 @@ local function raidStartRetry()
 		local n = tonumber(string.match(why, "in (%d+)s"))
 		local waitS = 2
 		if n then
+			if n > 20 then
+				return false, why
+			end
 			waitS = n + 1
 		end
 		task.wait(waitS)
 	end
-	return false
+	return false, why or "start failed"
 end
 
 local function raidOnce(cfg)
@@ -2527,30 +2751,48 @@ local function raidOnce(cfg)
 		if type(res) == "table" then
 			why = tostring(res.msg or res.out or res.err or ("ok=" .. tostring(res.ok) .. " party=" .. type(res.party)))
 			local low = string.lower(why)
-			if string.find(low, "already", 1, true) or string.find(low, "raid", 1, true) or string.find(low, "party", 1, true) then
+			if string.find(low, "already", 1, true) or string.find(low, "in a raid", 1, true) or string.find(low, "in raid", 1, true) or string.find(low, "in a party", 1, true) or string.find(low, "in party", 1, true) then
 				raidState.inParty = true
+				raidState.lastEvent = os.clock()
+			end
+			if string.find(low, "time", 1, true) or string.find(low, "event", 1, true) or string.find(low, "ended", 1, true) or string.find(low, "over", 1, true) or string.find(low, "window", 1, true) or string.find(low, "closed", 1, true) then
+				raidLeaveReenter("time mismatch: " .. why)
 			end
 		else
 			why = tostring(res)
 		end
 		print("[PassUnlocker] Raid create failed: " .. why)
 		if raidState.inParty then
-			setRaidAuto(true)
+			raidAutoOff()
 			raidState.autoSent = true
 		end
 		return false, why
 	end
-	-- after entering the raid, enable raidAuto on the server
-	setRaidAuto(true)
-	raidState.autoSent = true
 	raidState.inParty = true
+	raidState.autoSent = false
 	local state = res.party.state
-	print("[PassUnlocker] Raid party: state=" .. tostring(state) .. " diff=" .. tostring(res.party.diff) .. " boss=" .. tostring(res.party.boss))
 	raidState.state = state
+	raidState.boss = res.party.boss
+	raidState.diff = res.party.diff
+	raidState.stateAt = os.clock()
+	raidState.lastEvent = os.clock()
+	print("[PassUnlocker] Raid party: state=" .. tostring(state) .. " diff=" .. tostring(res.party.diff) .. " boss=" .. tostring(res.party.boss))
+	local mismatch = raidPartyMismatch(cfg)
+	if mismatch then
+		raidLeaveReenter("chosen dungeon mismatch: " .. mismatch)
+		return false, "mismatch: " .. mismatch
+	end
+	-- PATCH49: keep raidAuto OFF so the game exits after the fight result
+	raidAutoOff()
+	raidState.autoSent = true
 	if state == "lobby" then
 		task.wait(1)
 		local started, startRes = raidStartRetry()
-		return true, started and startRes or res
+		if not started then
+			raidLeaveReenter("start failed: " .. tostring(startRes or "?"))
+			return false, "start failed"
+		end
+		return true, startRes or res
 	end
 	return true, res
 end
@@ -2558,16 +2800,54 @@ end
 function autoRaidLoop(myId)
 	ensurePartyListener()
 	while raidConfig.running and raidConfig.runId == myId do
-		if not raidState.inParty then
-			local ok, why = raidOnce(currentRaidCfg())
-			if not ok and not raidState.inParty then
-				print("[PassUnlocker] Raid not started (" .. tostring(why) .. "), retry in " .. raidConfig.delay .. "s")
+		local now = os.clock()
+		local wbHold = false
+		if type(env._worldBossPriorityActive) == "function" then
+			local okW, activeW = pcall(env._worldBossPriorityActive)
+			wbHold = okW and activeW == true
+		end
+		if now >= (tonumber(raidState.reenterAt) or 0) and not wbHold then
+			if raidState.inParty then
+				local st = raidState.state
+				local mismatch = nil
+				if st ~= "fight" then
+					mismatch = raidPartyMismatch(smartRaidTargetCfg())
+				end
+				local lobbyT = tonumber(CONFIG.raidLobbyTimeout) or 25
+				local voteT = tonumber(CONFIG.raidVoteTimeout) or 30
+				local idleT = tonumber(CONFIG.raidFightIdleTimeout) or 240
+				if mismatch and st ~= "fight" then
+					raidLogTarget(smartRaidTargetCfg())
+					raidLeaveReenter("party mismatch: " .. mismatch)
+				elseif st == nil and (now - (tonumber(raidState.lastEvent) or 0)) > 8 then
+					raidLeaveReenter("stale party (no state)")
+				elseif st == "lobby" and raidState.stateAt > 0 and (now - raidState.stateAt) > lobbyT then
+					raidLeaveReenter("stuck lobby > " .. tostring(lobbyT) .. "s")
+				elseif st == "vote" and raidState.stateAt > 0 and (now - raidState.stateAt) > voteT then
+					raidLeaveReenter("stuck vote > " .. tostring(voteT) .. "s")
+				elseif st == "fight" and (now - (tonumber(raidState.lastEvent) or 0)) > idleT then
+					raidLeaveReenter("stale fight > " .. tostring(idleT) .. "s")
+				elseif st == "lobby" then
+					local started, whyStart = raidStartRetry()
+					if not started then
+						raidLeaveReenter("start failed: " .. tostring(whyStart or "?"))
+					end
+				elseif not raidState.autoSent then
+					raidAutoOff()
+					raidState.autoSent = true
+				end
+			else
+				if raidState.pendingAdvance then
+					raidState.pendingAdvance = false
+					raidAdvanceCycle()
+				end
+				local targetCfg = smartRaidTargetCfg()
+				raidLogTarget(targetCfg)
+				local ok, why = raidOnce(targetCfg)
+				if not ok and not raidState.inParty and os.clock() >= (tonumber(raidState.reenterAt) or 0) then
+					print("[PassUnlocker] Raid not started (" .. tostring(why) .. "), retry in " .. raidConfig.delay .. "s")
+				end
 			end
-		elseif raidState.state == "lobby" then
-			raidStartRetry()
-		elseif not raidState.autoSent then
-			setRaidAuto(true)
-			raidState.autoSent = true
 		end
 		local waited = 0
 		while raidConfig.running and raidConfig.runId == myId and waited < raidConfig.delay do
@@ -2702,9 +2982,8 @@ local function smartPlayLeaveRaid()
 	pcall(function()
 		raidInvoke("leave")
 	end)
-	raidState.inParty = false
-	raidState.autoSent = false
-	raidState.state = nil
+	raidResetState()
+	raidState.lastEvent = os.clock()
 end
 
 env._gearKeepEnabled = CONFIG.autoKeepGear == true
@@ -2765,6 +3044,12 @@ local function smartPlayApplyGearAutoKeep()
 end
 
 local function smartPlayStartRaid()
+	if type(env._worldBossPriorityActive) == "function" then
+		local okW, activeW = pcall(env._worldBossPriorityActive)
+		if okW and activeW == true then
+			return
+		end
+	end
 	if not raidConfig.running then
 		raidConfig.running = true
 		raidConfig.runId = raidConfig.runId + 1
@@ -2859,6 +3144,7 @@ local function autoSmartPlayLoop(myId)
 		local lvl = tonumber(snap and snap.level) or 0
 		local units = tonumber(snap and snap.unitCount) or 0
 		smartPlayState.lvl = lvl
+		env._smartPlayLevel = lvl
 		smartPlayState.units = units
 		local gems = tonumber(snap and snap.gems) or 0
 		smartPlayState.gems = gems
@@ -2989,6 +3275,9 @@ local function autoSmartPlayLoop(myId)
 						smartPlayStopStory()
 						logEvent("SmartPlay: raid mode -> stop Auto Story")
 					end
+					if type(env._worldBossAutoCheck) == "function" then
+						pcall(env._worldBossAutoCheck)
+					end
 					smartPlayStartRaid()
 				end
 				if env._refreshSmartPlayRow then
@@ -3016,6 +3305,16 @@ smartPlayToggleBtn = select(2, smartPlayRow("AUTO SMART PLAY (SUMMON > STORY > R
 env._smartPlayStart = function()
 	if smartPlayState.running then
 		return false
+	end
+	if type(env._worldBossPriorityActive) == "function" then
+		local okW, fightingW = pcall(env._worldBossPriorityActive)
+		if okW and fightingW == true then
+			if type(env._worldBossHoldSmartPlay) == "function" then
+				pcall(env._worldBossHoldSmartPlay)
+			end
+			logEvent("SmartPlay: world boss priority active -> will start after boss")
+			return false
+		end
 	end
 	if type(env._isGuildBossFighting) == "function" then
 		local okF, fighting = pcall(env._isGuildBossFighting)
@@ -3068,6 +3367,14 @@ env._smartPlayStart = function()
 	task.spawn(function()
 		autoSmartPlayLoop(myId)
 	end)
+	if type(env._worldBossAutoCheck) == "function" then
+		task.spawn(function()
+			local okW, startedW = pcall(env._worldBossAutoCheck)
+			if okW and startedW == true then
+				logEvent("SmartPlay: world boss check -> fight world boss first")
+			end
+		end)
+	end
 	if type(env._guildBossAutoCheck) == "function" then
 		task.spawn(function()
 			local okG, startedG = pcall(env._guildBossAutoCheck)
@@ -3158,6 +3465,21 @@ levelBtn.MouseButton1Click:Connect(function()
 end)
 refreshLevelRow()
 
+-- auto target info row (LV25-35 rotation vs configured boss)
+local rotLbl, rotBtn = addRow("AUTO RAID TARGET (LV25-35 = ROTATE LV1)", "")
+rotBtn.Size = UDim2.fromOffset(160, 26)
+rotBtn.Position = UDim2.new(1, -166, 0.5, -13)
+rotLbl.Size = UDim2.new(1, -180, 1, 0)
+env._refreshRaidRotationRow = function()
+	local cfg = smartRaidTargetCfg()
+	if cfg.rotate then
+		rotBtn.Text = tostring(cfg.boss) .. " LV1 " .. tostring(cfg.idx) .. "/" .. tostring(cfg.total)
+	else
+		rotBtn.Text = tostring(cfg.boss) .. " LV" .. tostring(cfg.diff)
+	end
+end
+env._refreshRaidRotationRow()
+
 -- auto toggle
 local _, autoBtn = addRow("AUTO RAID", "OFF")
 function refreshAutoRow()
@@ -3246,6 +3568,12 @@ local function gbWaitReason()
 	end
 	if (tonumber(snap.unitCount) or 0) <= 0 then
 		return "WAIT UNITS"
+	end
+	if type(env._worldBossPriorityActive) == "function" then
+		local okW, wbActive = pcall(env._worldBossPriorityActive)
+		if okW and wbActive == true then
+			return "WORLD BOSS"
+		end
 	end
 	return nil
 end
@@ -3476,6 +3804,380 @@ env._guildBossAutoCheck = function()
 	return true
 end
 env._refreshGuildBossRow()
+end
+
+-- ===== PATCH47: AUTO WORLD BOSS (RemoteFunction: Remotes.WorldBoss -> view/fight/again/quit) =====
+do
+local WorldBossRemote
+local function getWorldBossRemote()
+	if WorldBossRemote then
+		return WorldBossRemote
+	end
+	pcall(function()
+		WorldBossRemote = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("WorldBoss", 5)
+	end)
+	return WorldBossRemote
+end
+
+local function wbCall(action)
+	local remote = getWorldBossRemote()
+	if not remote then
+		return nil, "WorldBoss remote not found"
+	end
+	local ok, res = pcall(function()
+		return remote:InvokeServer(action)
+	end)
+	if not ok then
+		return nil, tostring(res)
+	end
+	return res, nil
+end
+
+local function wbSetAutoBattle()
+	if CONFIG.worldBossAutoBattle == false then
+		return
+	end
+	pcall(function()
+		local setRem = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Setting", 5)
+		setRem:FireServer("auto", true)
+	end)
+end
+
+local wbossState = {
+	running = false,
+	runId = 0,
+	skipAuto = false,
+	status = "OFF",
+	fighting = false,
+	fightAt = 0,
+	fightCount = 0,
+	fightStartSeq = 0,
+	endSeq = 0,
+	lastEnd = nil,
+	nextCheckAt = 0,
+	lastUp = nil,
+	lastLog = nil,
+	pausedSmart = false,
+	pausedRaid = false,
+}
+
+local function wbossSetLog(text)
+	if wbossState.lastLog ~= text then
+		wbossState.lastLog = text
+		logEvent("WorldBoss: " .. tostring(text))
+	end
+end
+
+local function wbossRefreshRow()
+	if env._refreshWorldBossRow then
+		pcall(env._refreshWorldBossRow)
+	end
+end
+
+local function wbossResumeOthers(reason)
+	if wbossState.pausedSmart then
+		wbossState.pausedSmart = false
+		wbossState.pausedRaid = false
+		if type(env._smartPlayStart) == "function" then
+			local okS, startedS = pcall(env._smartPlayStart)
+			if okS then
+				logEvent("WorldBoss: " .. tostring(reason) .. " -> resume SmartPlay (story/raid)")
+			else
+				logEvent("WorldBoss: resume SmartPlay failed: " .. tostring(startedS))
+			end
+		end
+	elseif wbossState.pausedRaid then
+		wbossState.pausedRaid = false
+		if not raidConfig.running then
+			raidConfig.running = true
+			raidConfig.runId = raidConfig.runId + 1
+			local rid = raidConfig.runId
+			pcall(refreshAutoRow)
+			task.spawn(function()
+				autoRaidLoop(rid)
+			end)
+			logEvent("WorldBoss: " .. tostring(reason) .. " -> resume AutoRaid")
+		end
+	end
+end
+
+local function wbossPauseOthers()
+	if type(env._isSmartPlayRunning) == "function" then
+		local okS, runningS = pcall(env._isSmartPlayRunning)
+		if okS and runningS == true and type(env._smartPlayStop) == "function" then
+			local okP, stopped = pcall(env._smartPlayStop)
+			if okP and stopped == true then
+				wbossState.pausedSmart = true
+				logEvent("WorldBoss: paused SmartPlay (leave raid) before fight")
+			end
+		end
+	end
+	local wasRaid = false
+	if raidConfig.running then
+		raidConfig.running = false
+		raidConfig.runId = raidConfig.runId + 1
+		pcall(refreshAutoRow)
+		wasRaid = true
+	end
+	if raidState.inParty then
+		pcall(raidInvoke, "leave")
+		raidResetState()
+		raidState.lastEvent = os.clock()
+		wasRaid = true
+	end
+	if wasRaid and not wbossState.pausedSmart then
+		wbossState.pausedRaid = true
+		logEvent("WorldBoss: stopped AutoRaid + left raid before fight")
+	end
+end
+
+local function wbossFinishFight(reason)
+	wbossState.fighting = false
+	wbossState.fightAt = 0
+	pcall(wbCall, "quit")
+	wbossResumeOthers(reason)
+end
+
+local function wbossStartFight(view)
+	wbossPauseOthers()
+	wbSetAutoBattle()
+	task.wait(0.25)
+	local res, err = wbCall("fight")
+	if type(res) == "table" and res.ok then
+		wbossState.fighting = true
+		wbossState.fightAt = os.clock()
+		wbossState.fightStartSeq = wbossState.endSeq
+		wbossState.fightCount = (tonumber(wbossState.fightCount) or 0) + 1
+		wbossState.status = "FIGHTING #" .. tostring(wbossState.fightCount)
+		logEvent("WorldBoss: spawn e=" .. tostring(view and view.e) .. " -> enter fight #" .. tostring(wbossState.fightCount) .. " (hp " .. tostring(view and view.hp) .. "/" .. tostring(view and view.max) .. ")")
+		wbossRefreshRow()
+		return true
+	end
+	local why
+	if err then
+		why = err
+	elseif type(res) == "table" then
+		why = tostring(res.msg or res.out or ("ok=" .. tostring(res.ok)))
+	else
+		why = tostring(res)
+	end
+	logEvent("WorldBoss: fight failed: " .. why)
+	wbossResumeOthers("fight failed")
+	wbossState.nextCheckAt = os.clock() + 3
+	wbossState.status = "FIGHT FAIL"
+	wbossRefreshRow()
+	return false
+end
+
+env._wbLastEnd = env._wbLastEnd or { seq = 0 }
+if not env._wbBattleHooked then
+	env._wbBattleHooked = true
+	local okB, battleRem = pcall(function()
+		return ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Battle", 5)
+	end)
+	if okB and battleRem then
+		battleRem.OnClientEvent:Connect(function(evt, payload)
+			if evt == "gbossend" and type(payload) == "table" and payload.world == true then
+				wbossState.endSeq = wbossState.endSeq + 1
+				wbossState.lastEnd = {
+					fell = payload.fell == true,
+					alive = payload.alive == true,
+					counted = payload.counted,
+					total = tonumber(payload.total) or 0,
+					left = tonumber(payload.left) or 0,
+					over = payload.over == true,
+					result = payload.result,
+					seq = wbossState.endSeq,
+					at = os.clock(),
+				}
+			end
+		end)
+	end
+end
+
+local function wbossWaitReason()
+	if type(env._isGuildBossFighting) == "function" then
+		local okG, g = pcall(env._isGuildBossFighting)
+		if okG and g == true then
+			return "GUILD BOSS"
+		end
+	end
+	if type(env._isElemRushFighting) == "function" then
+		local okE, e = pcall(env._isElemRushFighting)
+		if okE and e == true then
+			return "ELEMENTAL"
+		end
+	end
+	if type(env._storyIsRunning) == "function" then
+		local okS, s = pcall(env._storyIsRunning)
+		if okS and s == true then
+			return "STORY"
+		end
+	end
+	return nil
+end
+
+local function wbossLoop(myId)
+	ensurePartyListener()
+	while wbossState.running and wbossState.runId == myId do
+		local now = os.clock()
+		if wbossState.fighting then
+			if wbossState.endSeq > wbossState.fightStartSeq and wbossState.lastEnd then
+				local e = wbossState.lastEnd
+				logEvent(string.format("WorldBoss: fight ended fell=%s alive=%s counted=%s dmg=%s left=%s", tostring(e.fell), tostring(e.alive), tostring(e.counted), tostring(e.total), tostring(e.left)))
+				if e.fell then
+					wbossState.status = "BOSS FELL"
+					wbossFinishFight("boss fell")
+				elseif e.alive and wbossState.running and wbossState.runId == myId then
+					local res, err = wbCall("again")
+					if type(res) == "table" and res.ok then
+						wbossState.fightStartSeq = wbossState.endSeq
+						wbossState.fightAt = os.clock()
+						wbossState.fightCount = (tonumber(wbossState.fightCount) or 0) + 1
+						wbossState.status = "FIGHTING #" .. tostring(wbossState.fightCount)
+						logEvent("WorldBoss: again #" .. tostring(wbossState.fightCount) .. " ok (boss still alive)")
+					else
+						local why = err or (type(res) == "table" and tostring(res.msg or res.out or "not ok") or tostring(res))
+						logEvent("WorldBoss: again failed: " .. tostring(why))
+						wbossFinishFight("again failed")
+						wbossState.nextCheckAt = os.clock() + 3
+					end
+				else
+					wbossState.status = "WAIT NEXT"
+					wbossFinishFight(e.alive and "fight stopped" or "boss gone")
+				end
+			elseif not wbossState.running or wbossState.runId ~= myId then
+				wbossFinishFight("toggled off")
+				break
+			else
+				local timeout = tonumber(CONFIG.worldBossFightTimeout) or 180
+				if now - wbossState.fightAt > timeout then
+					logEvent("WorldBoss: fight timeout " .. tostring(timeout) .. "s -> quit")
+					wbossFinishFight("timeout")
+					wbossState.nextCheckAt = now + 3
+				end
+			end
+		elseif now >= (tonumber(wbossState.nextCheckAt) or 0) then
+			local interval = tonumber(CONFIG.worldBossCheckInterval) or 3
+			if interval < 1 then
+				interval = 1
+			end
+			wbossState.nextCheckAt = now + interval
+			local res, err = wbCall("view")
+			if type(res) == "table" and res.ok then
+				local up = res.up == true and res.dead ~= true
+				if up ~= wbossState.lastUp then
+					wbossState.lastUp = up
+					if up then
+						logEvent("WorldBoss: SPAWN detected e=" .. tostring(res.e) .. " hp=" .. tostring(res.hp) .. "/" .. tostring(res.max) .. " leavesIn=" .. tostring(res.leavesIn) .. "s")
+					else
+						logEvent("WorldBoss: boss not up (dead=" .. tostring(res.dead) .. ", nextIn=" .. tostring(res.nextIn) .. "s) -> WAIT")
+					end
+				end
+				if up then
+					local waitWhy = wbossWaitReason()
+					if waitWhy then
+						wbossState.status = "WAIT " .. waitWhy
+						wbossSetLog("spawn up but busy (" .. waitWhy .. ") -> wait")
+					elseif wbossState.running and wbossState.runId == myId then
+						wbossState.status = "ENTERING"
+						wbossStartFight(res)
+					end
+				else
+					wbossState.status = res.dead and "BOSS DEAD - WAIT NEXT" or ("WAIT NEXT " .. tostring(res.nextIn) .. "s")
+					wbossSetLog("boss not up -> WAIT for spawn")
+				end
+			else
+				wbossState.status = "VIEW FAIL"
+				wbossSetLog("view failed")
+			end
+		end
+		wbossRefreshRow()
+		task.wait(0.5)
+	end
+	if wbossState.fighting then
+		wbossFinishFight("stopped")
+	else
+		wbossResumeOthers("stopped")
+	end
+	wbossState.status = "OFF"
+	wbossState.lastUp = nil
+	wbossRefreshRow()
+	logEvent("WorldBoss: stopped")
+end
+
+local function startWorldBoss()
+	if wbossState.running then
+		wbossState.nextCheckAt = 0
+		return
+	end
+	wbossState.running = true
+	wbossState.runId = wbossState.runId + 1
+	wbossState.fighting = false
+	wbossState.fightAt = 0
+	wbossState.fightCount = 0
+	wbossState.lastEnd = nil
+	wbossState.lastUp = nil
+	wbossState.lastLog = nil
+	wbossState.nextCheckAt = 0
+	wbossState.pausedSmart = false
+	wbossState.pausedRaid = false
+	wbossState.status = "CHECK"
+	local myId = wbossState.runId
+	logEvent("WorldBoss: ON (check spawn -> pause/leave raid -> fight -> resume)")
+	wbossRefreshRow()
+	task.spawn(function()
+		wbossLoop(myId)
+	end)
+end
+
+local wbLabel, wbBtn = addRow("AUTO WORLD BOSS: OFF", "OFF")
+env._refreshWorldBossRow = function()
+	wbBtn.Text = wbossState.running and "ON" or "OFF"
+	wbBtn.BackgroundColor3 = wbossState.running and UI.green or UI.off
+	if wbLabel then
+		wbLabel.Text = "AUTO WORLD BOSS: " .. tostring(wbossState.status or "OFF")
+	end
+end
+wbBtn.MouseButton1Click:Connect(function()
+	if not wbossState.running then
+		wbossState.skipAuto = false
+		startWorldBoss()
+	else
+		wbossState.running = false
+		wbossState.skipAuto = true
+		wbossState.nextCheckAt = 0
+		wbossRefreshRow()
+	end
+end)
+env._startWorldBoss = startWorldBoss
+env._isWorldBossFighting = function()
+	return wbossState.running == true and wbossState.fighting == true
+end
+env._worldBossPriorityActive = function()
+	return wbossState.running == true and (wbossState.fighting == true or wbossState.pausedSmart == true or wbossState.pausedRaid == true)
+end
+env._worldBossHoldSmartPlay = function()
+	if wbossState.running == true and wbossState.fighting == true then
+		return true
+	end
+	return false
+end
+env._worldBossAutoCheck = function()
+	if wbossState.skipAuto == true then
+		return false
+	end
+	if CONFIG.autoWorldBoss ~= true then
+		return false
+	end
+	if wbossState.running then
+		wbossState.nextCheckAt = 0
+		return false
+	end
+	startWorldBoss()
+	return true
+end
+env._refreshWorldBossRow()
 end
 
 -- Auto Raid Elemental (RemoteFunction: Remotes.Elem -> "start"/"slot"; result event "erushend" on Remotes.Battle)
@@ -4658,6 +5360,11 @@ task.spawn(function()
 		task.spawn(env._startGuildBoss)
 	end
 
+	-- auto world boss (RAID tab): check spawn -> pause/leave raid -> fight -> resume SmartPlay/Auto Raid
+	if CONFIG.autoWorldBoss and type(env._startWorldBoss) == "function" then
+		task.spawn(env._startWorldBoss)
+	end
+
 	-- auto hatch pet (SUMMON tab: normal eggs)
 	if CONFIG.autoHatchPet and type(env._startPetHatch) == "function" then
 		task.spawn(env._startPetHatch)
@@ -5064,6 +5771,32 @@ local function tradeCall(action, userId)
 	return result
 end
 
+-- ===== SMART AUTO ACCEPT TRADE (patch46) =====
+local autoTrade = {
+	on = CONFIG.autoAcceptTrade ~= false,
+	phase = "idle",
+	active = false,
+	queue = {},
+	partnerId = 0,
+	partnerName = "",
+	acceptAt = 0,
+	roomAt = 0,
+	roomLostAt = 0,
+	readyAt = 0,
+	readySent = false,
+	readyFailLog = 0,
+	doneEventSeq = -1,
+	closedEventSeq = -1,
+	failedEventSeq = -1,
+	seenDone = 0,
+	seenClosed = 0,
+	seenFailed = 0,
+	seenDeclined = 0,
+	statusText = "AutoAcceptTrade: OFF",
+}
+local autoTradeBtn
+local autoTradeStatus
+
 currentPage = pages.trade
 beginCard("AUTO TRADE")
 
@@ -5252,6 +5985,42 @@ end)
 addActionRow("TRADE: CANCEL", "CANCEL", function()
 	tradeCall("cancel")
 end)
+
+autoTradeBtn = addActionRow("AUTO ACCEPT TRADE: accept request, wait their READY then press ours", autoTrade.on and "ON" or "OFF", function()
+	autoTrade.on = not autoTrade.on
+	CONFIG.autoAcceptTrade = autoTrade.on
+	if not autoTrade.on then
+		autoTrade.queue = {}
+		if not autoTrade.active then
+			autoTrade.phase = "idle"
+		end
+	end
+	autoTrade.statusText = autoTrade.on and "AutoAcceptTrade: ON - waiting incoming request" or "AutoAcceptTrade: OFF"
+	autoTrade.refreshUI()
+	p5log("AutoAcceptTrade: " .. (autoTrade.on and "ON" or "OFF"))
+end)
+autoTradeBtn.BackgroundColor3 = autoTrade.on and UI.green or UI.off
+
+autoTradeStatus = Instance.new("TextLabel")
+autoTradeStatus.Size = UDim2.new(1, 0, 0, 20)
+autoTradeStatus.BackgroundTransparency = 1
+autoTradeStatus.Text = autoTrade.statusText
+autoTradeStatus.TextColor3 = UI.muted
+autoTradeStatus.TextSize = 10
+autoTradeStatus.Font = Enum.Font.GothamMedium
+autoTradeStatus.TextXAlignment = Enum.TextXAlignment.Left
+autoTradeStatus.TextTruncate = Enum.TextTruncate.AtEnd
+autoTradeStatus.Parent = host()
+
+autoTrade.refreshUI = function()
+	if not autoTradeBtn or not autoTradeStatus then
+		return
+	end
+	autoTradeBtn.Text = autoTrade.on and "ON" or "OFF"
+	autoTradeBtn.BackgroundColor3 = autoTrade.on and UI.green or UI.off
+	autoTradeStatus.Text = autoTrade.statusText or ""
+end
+autoTrade.refreshUI()
 -- ===== SMART TRADE (patch38) =====
 local smart = {
 	on = CONFIG.smartTrade == true,
@@ -5587,6 +6356,9 @@ task.spawn(function()
 		if smart and smart.refreshUI then
 			smart.refreshUI()
 		end
+		if autoTrade and autoTrade.refreshUI then
+			autoTrade.refreshUI()
+		end
 		task.wait(2)
 	end
 end)
@@ -5605,20 +6377,50 @@ task.spawn(function()
 				smart.room = nil
 				smart.doneSeq = smart.doneSeq + 1
 				smart.lastDone = payload
+				if autoTrade.active then
+					autoTrade.doneEventSeq = smart.doneSeq
+				end
 			elseif evt == "closed" then
 				smart.room = nil
 				smart.closedSeq = smart.closedSeq + 1
 				smart.lastClosed = payload
+				if autoTrade.active then
+					autoTrade.closedEventSeq = smart.closedSeq
+				end
 			elseif evt == "failed" then
 				smart.room = nil
 				smart.failedSeq = smart.failedSeq + 1
 				smart.lastFailed = payload
+				if autoTrade.active then
+					autoTrade.failedEventSeq = smart.failedSeq
+				end
 			elseif evt == "declined" then
 				smart.declinedSeq = smart.declinedSeq + 1
 				smart.lastDeclined = payload
 			elseif evt == "request" then
 				smart.reqSeq = smart.reqSeq + 1
 				smart.lastReq = payload
+				if autoTrade.on and not autoTrade.active and smart.room == nil and type(payload) == "table" then
+					local fid = tonumber(payload.fromId)
+					if fid and fid > 0 then
+						fid = math.floor(fid)
+						local dup = false
+						for _, q in ipairs(autoTrade.queue) do
+							if q.id == fid then
+								dup = true
+								break
+							end
+						end
+						if not dup and #autoTrade.queue < 16 then
+							local ttl = tonumber(payload.time) or 30
+							autoTrade.queue[#autoTrade.queue + 1] = {
+								id = fid,
+								name = tostring(payload.from or "?"),
+								expiresAt = os.clock() + math.max(3, ttl - 2),
+							}
+						end
+					end
+				end
 			end
 		end)
 	end)
@@ -5706,6 +6508,7 @@ task.spawn(function()
 				smart.seenFailed = smart.failedSeq
 				smart.seenDeclined = smart.declinedSeq
 				local got = type(smart.lastDone) == "table" and smart.lastDone.got or nil
+				if autoTrade.doneEventSeq ~= smart.doneSeq then
 				local gGear = type(got) == "table" and type(got.gear) == "table" and #got.gear or 0
 				local gPet = type(got) == "table" and type(got.pets) == "table" and #got.pets or 0
 				local gEgg = type(got) == "table" and type(got.eggs) == "table" and #got.eggs or 0
@@ -5721,11 +6524,13 @@ task.spawn(function()
 				smart.readyAt = 0
 				smart.readyFailLog = 0
 				smart.setStatus("trade complete - refreshing bag...", true)
+				end
 			elseif smart.failedSeq > smart.seenFailed then
 				smart.seenFailed = smart.failedSeq
 				smart.seenClosed = smart.closedSeq
 				smart.seenDeclined = smart.declinedSeq
 				local msg = type(smart.lastFailed) == "table" and smart.lastFailed.msg or "?"
+				if autoTrade.failedEventSeq ~= smart.failedSeq then
 				p5log("SmartTrade: trade FAILED: " .. tostring(msg) .. " -> retry in " .. tostring(smart.askCooldown) .. "s")
 				smart.phase = "cooldown"
 				smart.nextAt = now + smart.askCooldown
@@ -5735,10 +6540,12 @@ task.spawn(function()
 				smart.offered = {}
 				smart.offeredCount = 0
 				smart.setStatus("failed: " .. tostring(msg), true)
+				end
 			elseif smart.closedSeq > smart.seenClosed then
 				smart.seenClosed = smart.closedSeq
 				smart.seenDeclined = smart.declinedSeq
 				local msg = type(smart.lastClosed) == "table" and smart.lastClosed.msg or "closed"
+				if autoTrade.closedEventSeq ~= smart.closedSeq then
 				if smart.phase ~= "cooldown" then
 					p5log("SmartTrade: trade CLOSED: " .. tostring(msg) .. " -> retry in " .. tostring(smart.askCooldown) .. "s")
 					smart.phase = "cooldown"
@@ -5750,6 +6557,7 @@ task.spawn(function()
 				smart.offered = {}
 				smart.offeredCount = 0
 				smart.setStatus("closed: " .. tostring(msg), true)
+				end
 			elseif smart.declinedSeq > smart.seenDeclined then
 				smart.seenDeclined = smart.declinedSeq
 				local by = type(smart.lastDeclined) == "table" and smart.lastDeclined.by or "?"
@@ -5762,7 +6570,7 @@ task.spawn(function()
 			end
 
 			local room = smart.room
-			if type(room) == "table" and smart.roomIsTarget(room) then
+			if type(room) == "table" and not autoTrade.active and smart.roomIsTarget(room) then
 				if smart.activeName ~= "trade" then
 					smart.activeName = "trade"
 					smart.phase = "adding"
@@ -5964,6 +6772,217 @@ task.spawn(function()
 							end
 						end
 					end
+				end
+			end
+		end
+	end
+end)
+
+-- worker: Smart Auto Accept Trade (patch46)
+task.spawn(function()
+	local function setAutoStatus(text)
+		autoTrade.statusText = text
+	end
+	local function resetAutoClaim(reason)
+		autoTrade.active = false
+		autoTrade.phase = "idle"
+		autoTrade.partnerId = 0
+		autoTrade.partnerName = ""
+		autoTrade.acceptAt = 0
+		autoTrade.roomAt = 0
+		autoTrade.roomLostAt = 0
+		autoTrade.readyAt = 0
+		autoTrade.readySent = false
+		autoTrade.readyFailLog = 0
+		if reason and reason ~= "" then
+			setAutoStatus("AutoAcceptTrade: " .. tostring(reason))
+		end
+	end
+	local function autoPartnerOk(room)
+		local pn = string.lower(tostring(room.partner or ""))
+		if pn == "" then
+			return true
+		end
+		local want = string.lower(tostring(autoTrade.partnerName or ""))
+		if want ~= "" and pn == want then
+			return true
+		end
+		if autoTrade.partnerId > 0 then
+			local p = nil
+			pcall(function()
+				if Players and type(Players.GetPlayerByUserId) == "function" then
+					p = Players:GetPlayerByUserId(autoTrade.partnerId)
+				end
+			end)
+			if p then
+				local dn = string.lower(tostring(p.DisplayName or ""))
+				local un = string.lower(tostring(p.Name or ""))
+				if pn == dn or pn == un then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	while true do
+		task.wait(0.15)
+		local now = os.clock()
+		local on = autoTrade.on == true
+		if autoTrade.active then
+			if smart.doneSeq > autoTrade.seenDone then
+				local owned = autoTrade.doneEventSeq == smart.doneSeq
+				autoTrade.seenDone = smart.doneSeq
+				autoTrade.seenClosed = smart.closedSeq
+				autoTrade.seenFailed = smart.failedSeq
+				autoTrade.seenDeclined = smart.declinedSeq
+				if owned then
+					local got = type(smart.lastDone) == "table" and smart.lastDone.got or nil
+					local gGear = type(got) == "table" and type(got.gear) == "table" and #got.gear or 0
+					local gPet = type(got) == "table" and type(got.pets) == "table" and #got.pets or 0
+					local gEgg = type(got) == "table" and type(got.eggs) == "table" and #got.eggs or 0
+					local gChar = type(got) == "table" and type(got.chars) == "table" and #got.chars or 0
+					if on then
+						p5log(string.format("AutoAcceptTrade: trade COMPLETE got[gear=%d pet=%d eggStack=%d char=%d]", gGear, gPet, gEgg, gChar))
+					else
+						p5log("AutoAcceptTrade: trade ended while OFF")
+					end
+					resetAutoClaim("trade complete")
+				end
+			elseif smart.failedSeq > autoTrade.seenFailed then
+				local owned = autoTrade.failedEventSeq == smart.failedSeq
+				autoTrade.seenFailed = smart.failedSeq
+				autoTrade.seenClosed = smart.closedSeq
+				autoTrade.seenDeclined = smart.declinedSeq
+				if owned then
+					local msg = type(smart.lastFailed) == "table" and smart.lastFailed.msg or "?"
+					if on then
+						p5log("AutoAcceptTrade: trade FAILED: " .. tostring(msg))
+					end
+					resetAutoClaim("failed: " .. tostring(msg))
+				end
+			elseif smart.closedSeq > autoTrade.seenClosed then
+				local owned = autoTrade.closedEventSeq == smart.closedSeq
+				autoTrade.seenClosed = smart.closedSeq
+				autoTrade.seenDeclined = smart.declinedSeq
+				if owned then
+					local msg = type(smart.lastClosed) == "table" and smart.lastClosed.msg or "closed"
+					if on then
+						p5log("AutoAcceptTrade: trade CLOSED: " .. tostring(msg))
+					end
+					resetAutoClaim("closed: " .. tostring(msg))
+				end
+			end
+		end
+		if not autoTrade.active then
+			autoTrade.seenDone = smart.doneSeq
+			autoTrade.seenClosed = smart.closedSeq
+			autoTrade.seenFailed = smart.failedSeq
+			autoTrade.seenDeclined = smart.declinedSeq
+		end
+		local room = smart.room
+		if not on then
+			autoTrade.queue = {}
+			if not autoTrade.active then
+				if autoTrade.phase ~= "idle" then
+					autoTrade.phase = "idle"
+				end
+				setAutoStatus("AutoAcceptTrade: OFF")
+			else
+				setAutoStatus("AutoAcceptTrade: OFF - waiting open trade to finish")
+			end
+		elseif not autoTrade.active then
+			if type(room) ~= "table" then
+				local req = nil
+				while #autoTrade.queue > 0 do
+					local q = table.remove(autoTrade.queue, 1)
+					if type(q) == "table" and q.id and q.id > 0 and now <= (q.expiresAt or 0) then
+						req = q
+						break
+					end
+				end
+				if req then
+					p5log("AutoAcceptTrade: accepting request from " .. tostring(req.name) .. " (" .. tostring(req.id) .. ")")
+					autoTrade.active = true
+					autoTrade.phase = "accepting"
+					autoTrade.partnerId = req.id
+					autoTrade.partnerName = req.name
+					autoTrade.acceptAt = now
+					autoTrade.roomAt = 0
+					autoTrade.roomLostAt = 0
+					autoTrade.readyAt = 0
+					autoTrade.readySent = false
+					autoTrade.readyFailLog = 0
+					autoTrade.doneEventSeq = -1
+					autoTrade.failedEventSeq = -1
+					autoTrade.closedEventSeq = -1
+					setAutoStatus("accepting request from " .. tostring(req.name) .. "...")
+					local res, err = tradeCall("yes", req.id)
+					if type(res) == "table" and res.ok == true then
+						autoTrade.phase = "inRoom"
+						autoTrade.roomAt = os.clock()
+						p5log("AutoAcceptTrade: accepted request from " .. tostring(req.name) .. " (" .. tostring(req.id) .. ") -> waiting their READY")
+						setAutoStatus("accepted " .. tostring(req.name) .. " - waiting their READY...")
+					else
+						local msg = (type(res) == "table" and res.msg) or tostring(err or "no response")
+						p5log("AutoAcceptTrade: accept from " .. tostring(req.name) .. " FAILED: " .. tostring(msg))
+						resetAutoClaim("accept failed: " .. tostring(msg))
+					end
+				else
+					setAutoStatus("AutoAcceptTrade: ON - waiting incoming request")
+				end
+			else
+				setAutoStatus("AutoAcceptTrade: ON - another trade window open")
+			end
+		else
+			if type(room) ~= "table" then
+				if autoTrade.phase == "accepting" then
+					if now - (autoTrade.acceptAt or now) > 8 then
+						p5log("AutoAcceptTrade: accept timed out (no trade room opened)")
+						resetAutoClaim("no room opened")
+					else
+						setAutoStatus("accepted - waiting trade room...")
+					end
+				else
+					if (autoTrade.roomLostAt or 0) <= 0 then
+						autoTrade.roomLostAt = now
+						autoTrade.roomAt = now
+					end
+					if now - (autoTrade.roomLostAt or now) >= 4 then
+						p5log("AutoAcceptTrade: trade room disappeared without event -> released")
+						resetAutoClaim("room closed")
+					else
+						setAutoStatus("trade room closing...")
+					end
+				end
+			else
+				autoTrade.roomLostAt = 0
+				if not autoPartnerOk(room) then
+					p5log("AutoAcceptTrade: room partner '" .. tostring(room.partner or "?") .. "' != accepted '" .. tostring(autoTrade.partnerName) .. "' -> released")
+					resetAutoClaim("partner mismatch")
+				elseif room.countdown then
+					setAutoStatus("BOTH READY - completing trade...")
+				elseif room.youReady == true then
+					setAutoStatus("READY sent - waiting " .. tostring(room.partner or autoTrade.partnerName) .. " READY")
+				elseif room.themReady == true then
+					if now >= (autoTrade.readyAt or 0) then
+						autoTrade.readyAt = now + 1.0
+						local res, err = tradeCall("ready", true)
+						if type(res) == "table" and res.ok == true then
+							autoTrade.readySent = true
+							p5log("AutoAcceptTrade: " .. tostring(room.partner or autoTrade.partnerName) .. " READY detected -> READY sent")
+							setAutoStatus("READY sent - waiting completion...")
+						else
+							local msg = (type(res) == "table" and res.msg) or tostring(err or "no response")
+							autoTrade.readyFailLog = (autoTrade.readyFailLog or 0) + 1
+							if autoTrade.readyFailLog <= 3 or autoTrade.readyFailLog % 10 == 0 then
+								p5log("AutoAcceptTrade: READY failed: " .. tostring(msg) .. " (try " .. tostring(autoTrade.readyFailLog) .. ")")
+							end
+							autoTrade.readyAt = now + 1.0
+							setAutoStatus("READY failed: " .. tostring(msg) .. " - retrying...")
+						end
+					end
+				else
+					setAutoStatus("waiting " .. tostring(room.partner or autoTrade.partnerName) .. " to press READY...")
 				end
 			end
 		end
